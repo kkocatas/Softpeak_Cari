@@ -165,3 +165,28 @@ CREATE TABLE IF NOT EXISTS notlar (
   olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY ix_sahip (sahip_tur, sahip_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS teklifler (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  no VARCHAR(30) NOT NULL DEFAULT '',
+  tarih DATE NOT NULL,
+  gecerlilik DATE NULL,
+  musteri_id INT UNSIGNED NULL,
+  musteri_ad VARCHAR(150) NOT NULL DEFAULT '',
+  proje_id INT UNSIGNED NULL,
+  baslama DATE NULL,
+  teslim DATE NULL,
+  onay DATE NULL,
+  hazirlayan VARCHAR(100) NOT NULL DEFAULT '',
+  yetkili VARCHAR(100) NOT NULL DEFAULT '',
+  is_tanimi TEXT NULL,
+  kalemler TEXT NOT NULL,
+  kdv_oran DECIMAL(5,2) NOT NULL DEFAULT 20,
+  sartlar TEXT NULL,
+  durum ENUM('taslak','gonderildi','onaylandi','reddedildi') NOT NULL DEFAULT 'taslak',
+  olusturan INT UNSIGNED NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  guncelleme DATETIME NULL,
+  KEY ix_musteri (musteri_id),
+  KEY ix_proje (proje_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;

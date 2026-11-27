@@ -632,3 +632,37 @@ body.zorunlu #main{padding:16px}
 .miktar-gir{display:flex;gap:6px}
 .miktar-gir input{flex:1;min-width:0}
 .miktar-gir select{width:auto;flex:0 0 auto}
+
+/* ================= sürüm 36: teklifler ================= */
+.tk-ust{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tk-ust .tk-genis{grid-column:span 2}
+.tk-mus{display:flex;gap:6px;align-items:center}
+.tk-mus>select,.tk-mus>input{flex:1;min-width:0}
+.tk-mus .btn{flex:0 0 auto;white-space:nowrap}
+.tk-hizli{display:flex;gap:10px;font-size:12px}
+.tk-hizli .link{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit;font-size:12px}
+.tk-kalemler{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.tk-k{display:grid;grid-template-columns:90px 96px minmax(0,1fr) 150px 150px 36px;gap:8px;align-items:center}
+.tk-kbas{font-size:12px;font-weight:600;color:var(--fg-3);text-transform:none;padding:0 2px}
+.tk-k input.num{text-align:right}
+.tk-tutar{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.tk-ksil{padding:4px 8px}
+.tk-toplam{margin:14px 0 0 auto;width:min(360px,100%);display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums}
+.tk-toplam>div{display:flex;justify-content:space-between;gap:16px;padding:4px 10px}
+.tk-toplam .genel{border-top:2px solid var(--fg);background:var(--sunk);border-radius:0 0 8px 8px;font-size:15px;padding:8px 10px}
+.tk-toplam .ag{color:var(--fg-2);font-size:13px}
+.tk-form textarea{width:100%}
+.tk-alt{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:6px 0 24px}
+.tk-ipucu{margin:-10px 0 24px}
+.tk-cikti{white-space:nowrap;text-align:right}
+.tk-cikti .btn{margin-left:4px}
+.tk-is{max-width:320px}
+@media (max-width:1100px){.tk-ust{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){
+  .tk-ust{grid-template-columns:minmax(0,1fr)}.tk-ust .tk-genis{grid-column:auto}
+  .tk-kbas{display:none}
+  .tk-k{grid-template-columns:1fr 1fr 36px;padding:10px;border:1px solid var(--line);border-radius:10px}
+  .tk-k [data-k="aciklama"]{grid-column:1/-1;order:-1}
+  .tk-k [data-k="fiyat"]{grid-column:1/2}.tk-k .tk-tutar{grid-column:2/3}
+  .tk-cikti{text-align:left}.tk-cikti .btn{margin:0 4px 0 0}
+}

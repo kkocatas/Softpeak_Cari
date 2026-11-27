@@ -442,7 +442,7 @@ function personel_islem(string $a, array $user, string $method): void {
     };
     switch ($a) {
         case 'me':
-            out(['ok' => true, 'user' => $user, 'csrf' => $_SESSION['csrf'], 'ayarlar' => array_intersect_key(ayarlar_genel(), array_flip(['firma_ad', 'uygulama_ad', 'logo_surum', 'logo_koyu', 'kdv_oranlari', 'varsayilan_kdv'])), 'pdfMaxMb' => min((int)cfg('pdf_max_mb', 20), (int)(ini_bytes(ini_get('upload_max_filesize') ?: '2M') / 1048576) ?: 20)]);
+            out(['ok' => true, 'user' => $user, 'csrf' => $_SESSION['csrf'], 'ayarlar' => array_intersect_key(ayarlar_genel(), array_flip(['firma_ad', 'uygulama_ad', 'logo_surum', 'logo_koyu', 'kdv_oranlari', 'varsayilan_kdv'] + ($user['rol'] === 'personel' ? [] : [6 => 'firma_vkn', 'firma_adres', 'firma_telefon', 'firma_eposta', 'firma_web', 'teklif_sartlar', 'logo_url']))), 'pdfMaxMb' => min((int)cfg('pdf_max_mb', 20), (int)(ini_bytes(ini_get('upload_max_filesize') ?: '2M') / 1048576) ?: 20)]);
         case 'logout':
             hatirla_bu_cihaz_sil(); $_SESSION = []; session_destroy(); out(['ok' => true]);
         case 'benim':
@@ -514,6 +514,71 @@ function sifre_degistir(array $user): void {
 }
 
 /* ---------- notlar ---------- */
+/* ---------- teklifler ---------- */
+const TEKLIF_DURUM = ['taslak', 'gonderildi', 'onaylandi', 'reddedildi'];
+const TEKLIF_BIRIM = ['gün', 'saat', 'adet', 'ay', 'hafta', 'paket', 'kişi'];
+function teklif_api(array $r): array {
+    $k = json_decode((string)$r['kalemler'], true) ?: [];
+    return ['id' => (string)$r['id'], 'no' => $r['no'], 'tarih' => $r['tarih'], 'gecerlilik' => $r['gecerlilik'] ?? '', 'musteriId' => $r['musteri_id'] ? (string)$r['musteri_id'] : '', 'musteriAd' => $r['musteri_ad'],
+        'projeId' => $r['proje_id'] ? (string)$r['proje_id'] : '', 'baslama' => $r['baslama'] ?? '', 'teslim' => $r['teslim'] ?? '', 'onay' => $r['onay'] ?? '', 'hazirlayan' => $r['hazirlayan'], 'yetkili' => $r['yetkili'],
+        'isTanimi' => (string)$r['is_tanimi'], 'kalemler' => $k, 'kdvOran' => (float)$r['kdv_oran'], 'sartlar' => (string)$r['sartlar'], 'durum' => $r['durum'], 'guncelleme' => $r['guncelleme'] ?? $r['olusturma']];
+}
+function teklif_tarih($v, string $ad, bool $zorunlu = false): ?string {
+    $v = trim((string)$v);
+    if ($v === '') { if ($zorunlu) fail($ad . ' girin.'); return null; }
+    $d = DateTime::createFromFormat('!Y-m-d', $v);
+    if (!$d || $d->format('Y-m-d') !== $v) fail($ad . ' geçersiz.');
+    return $v;
+}
+function teklif_kaydet(array $b): array {
+    $id = (int)($b['id'] ?? 0);
+    $musteriId = (int)($b['musteriId'] ?? 0) ?: null; $musteriAd = mb_substr(trim((string)($b['musteriAd'] ?? '')), 0, 150);
+    if ($musteriId) {
+        $st = db()->prepare("SELECT ad FROM cariler WHERE id = ? AND tip = 'musteri'"); $st->execute([$musteriId]);
+        $ad = $st->fetchColumn(); if ($ad === false) fail('Müşteri bulunamadı.');
+        $musteriAd = $ad;
+    }
+    if ($musteriAd === '') fail('Müşteri seçin ya da adını yazın.');
+    $projeId = (int)($b['projeId'] ?? 0) ?: null;
+    if ($projeId) { $st = db()->prepare('SELECT id FROM projeler WHERE id = ?'); $st->execute([$projeId]); if (!$st->fetchColumn()) fail('Proje bulunamadı.'); }
+    $kalem = [];
+    foreach (array_slice(is_array($b['kalemler'] ?? null) ? $b['kalemler'] : [], 0, 100) as $k) {
+        $ac = mb_substr(trim((string)($k['aciklama'] ?? '')), 0, 500);
+        $mik = round((float)str_replace(',', '.', (string)($k['miktar'] ?? 0)), 2); $fiy = round((float)str_replace(',', '.', (string)($k['fiyat'] ?? 0)), 2);
+        if ($ac === '' && !$mik && !$fiy) continue;
+        if ($mik < 0 || $mik > 1e7 || $fiy < 0 || $fiy > 1e11) fail('Kalem miktarı veya birim fiyatı geçersiz.');
+        $br = in_array($k['birim'] ?? '', TEKLIF_BIRIM, true) ? $k['birim'] : 'gün';
+        $kalem[] = ['miktar' => $mik, 'birim' => $br, 'aciklama' => $ac, 'fiyat' => $fiy];
+    }
+    if (!$kalem) fail('En az bir kalem girin.');
+    $kdv = (float)str_replace(',', '.', (string)($b['kdvOran'] ?? 20)); if ($kdv < 0 || $kdv > 100) fail('KDV oranı geçersiz.');
+    $durum = in_array($b['durum'] ?? '', TEKLIF_DURUM, true) ? $b['durum'] : 'taslak';
+    $tarih = teklif_tarih($b['tarih'] ?? '', 'Teklif tarihi', true);
+    $onay = teklif_tarih($b['onay'] ?? '', 'Onay tarihi'); if ($durum === 'onaylandi' && !$onay) $onay = date('Y-m-d');
+    $no = mb_substr(trim((string)($b['no'] ?? '')), 0, 30);
+    if ($no === '') { // boşsa: en büyük sayısal teklif no + 1
+        $m = 0; foreach (db()->query('SELECT no FROM teklifler')->fetchAll(PDO::FETCH_COLUMN) as $x) if (preg_match('/(\d+)\D*$/', (string)$x, $mm)) $m = max($m, (int)$mm[1]);
+        $no = (string)($m + 1);
+    }
+    $vals = ['no' => $no, 'tarih' => $tarih, 'gecerlilik' => teklif_tarih($b['gecerlilik'] ?? '', 'Geçerlilik tarihi'), 'musteri_id' => $musteriId, 'musteri_ad' => $musteriAd, 'proje_id' => $projeId,
+        'baslama' => teklif_tarih($b['baslama'] ?? '', 'Başlama tarihi'), 'teslim' => teklif_tarih($b['teslim'] ?? '', 'Teslim tarihi'), 'onay' => $onay,
+        'hazirlayan' => mb_substr(trim((string)($b['hazirlayan'] ?? '')), 0, 100), 'yetkili' => mb_substr(trim((string)($b['yetkili'] ?? '')), 0, 100),
+        'is_tanimi' => mb_substr(trim(str_replace("\r", '', (string)($b['isTanimi'] ?? ''))), 0, 4000), 'kalemler' => json_encode($kalem, JSON_UNESCAPED_UNICODE),
+        'kdv_oran' => $kdv, 'sartlar' => mb_substr(trim(str_replace("\r", '', (string)($b['sartlar'] ?? ''))), 0, 3000), 'durum' => $durum];
+    if ($id) {
+        $st = db()->prepare('SELECT * FROM teklifler WHERE id = ?'); $st->execute([$id]); $eski = $st->fetch() ?: fail('Teklif bulunamadı.', 404);
+        db()->prepare('UPDATE teklifler SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($vals))) . ', guncelleme = NOW() WHERE id = ?')->execute([...array_values($vals), $id]);
+        audit('teklifler', $id, 'guncelle', ['no' => $eski['no'], 'durum' => $eski['durum']], ['no' => $no, 'durum' => $durum]);
+    } else {
+        $vals['olusturan'] = (int)current_user()['id'];
+        db()->prepare('INSERT INTO teklifler (' . implode(', ', array_keys($vals)) . ') VALUES (' . implode(',', array_fill(0, count($vals), '?')) . ')')->execute(array_values($vals));
+        $id = (int)db()->lastInsertId();
+        audit('teklifler', $id, 'ekle', null, ['no' => $no, 'musteri' => $musteriAd]);
+    }
+    $st = db()->prepare('SELECT * FROM teklifler WHERE id = ?'); $st->execute([$id]);
+    return teklif_api($st->fetch());
+}
+
 function not_api(array $r): array { return ['id' => (string)$r['id'], 'sahipTur' => $r['sahip_tur'], 'sahipId' => (string)$r['sahip_id'], 'metin' => $r['metin'], 'yazan' => (string)($r['yazan'] ?? ''), 'tarih' => (string)$r['olusturma']]; }
 function sahip_tablosu(string $tur): ?string { return ['cari' => 'cariler', 'proje' => 'projeler', 'fatura' => 'faturalar'][$tur] ?? null; }
 function ekleri_sil(string $tur, int $id): void { belgeleri_sil($tur, $id); db()->prepare('DELETE FROM notlar WHERE sahip_tur = ? AND sahip_id = ?')->execute([$tur, $id]); }
@@ -699,6 +764,7 @@ switch ($a) {
         foreach (array_keys(ENT) as $t) $r[$t] = array_map(fn($row) => to_api($t, $row), db()->query("SELECT * FROM {$t} ORDER BY id")->fetchAll());
         $r['dagitim'] = array_map('dagitim_api', db()->query('SELECT id, hareket_id, fatura_id, tutar FROM odeme_dagitim ORDER BY id')->fetchAll());
         $r['belgeler'] = array_map('belge_api', db()->query('SELECT * FROM belgeler ORDER BY olusturma DESC, id DESC')->fetchAll());
+        $r['teklifler'] = array_map('teklif_api', db()->query('SELECT * FROM teklifler ORDER BY id')->fetchAll());
         $r['notlar'] = array_map('not_api', db()->query('SELECT n.*, k.ad AS yazan FROM notlar n LEFT JOIN kullanicilar k ON k.id = n.kullanici_id ORDER BY n.olusturma DESC, n.id DESC')->fetchAll());
         out(['ok' => true, 'data' => $r]);
 
@@ -729,6 +795,8 @@ switch ($a) {
             throw $ex;
         }
         if ($t === 'faturalar' && !empty($old['pdf_yol'])) remove_pdf_file($old['pdf_yol']);
+        if ($t === 'projeler') db()->prepare('UPDATE teklifler SET proje_id = NULL WHERE proje_id = ?')->execute([$id]);
+        if ($t === 'cariler') db()->prepare('UPDATE teklifler SET musteri_id = NULL WHERE musteri_id = ?')->execute([$id]);
         if (in_array($t, ['cariler', 'projeler', 'faturalar'], true)) ekleri_sil(['cariler' => 'cari', 'projeler' => 'proje', 'faturalar' => 'fatura'][$t], $id);
         audit($t, $id, 'sil', $old, null);
         out(['ok' => true]);
@@ -806,6 +874,19 @@ switch ($a) {
         header('Cache-Control: private, no-store');
         readfile($p); exit;
 
+    case 'teklif_kaydet':
+        $needAdmin();
+        out(['ok' => true, 'rec' => teklif_kaydet(body())]);
+
+    case 'teklif_sil':
+        $needAdmin();
+        $id = (int)(body()['id'] ?? 0);
+        $st = db()->prepare('SELECT * FROM teklifler WHERE id = ?'); $st->execute([$id]);
+        $eski = $st->fetch() ?: fail('Teklif bulunamadı.', 404);
+        db()->prepare('DELETE FROM teklifler WHERE id = ?')->execute([$id]);
+        audit('teklifler', $id, 'sil', ['no' => $eski['no'], 'musteri' => $eski['musteri_ad']], null);
+        out(['ok' => true]);
+
     case 'not_ekle':
         $needAdmin();
         $b = body(); $tur = (string)($b['sahipTur'] ?? ''); $sid = (int)($b['sahipId'] ?? 0); $metin = trim((string)($b['metin'] ?? ''));
@@ -852,6 +933,12 @@ switch ($a) {
             $liste = explode(',', $yeni['kdv_oranlari'] ?? ayar('kdv_oranlari'));
             if (!in_array($v, $liste, true)) fail('Varsayılan KDV oranı, KDV oranları listesinde olmalı.');
             $yeni['varsayilan_kdv'] = $v;
+        }
+        foreach (['firma_adres' => 300, 'firma_telefon' => 60, 'firma_eposta' => 200, 'firma_web' => 120, 'teklif_sartlar' => 3000] as $k => $max) {
+            if (!array_key_exists($k, $b)) continue;
+            $v = trim(str_replace("\r", '', (string)$b[$k]));
+            if (mb_strlen($v) > $max) fail('Firma bilgisi çok uzun (en fazla ' . $max . ' karakter).');
+            $yeni[$k] = $v;
         }
         if (array_key_exists('odeme_yontemleri', $b)) {
             $l = array_values(array_unique(array_filter(array_map(fn($x) => mb_substr(trim($x), 0, 40), preg_split('/\r?\n/', (string)$b['odeme_yontemleri'])))));

@@ -4,7 +4,7 @@
 const COLS = ["cariler", "projeler", "faturalar", "hareketler"];
 const S = {
   me: null, csrf: "", firmaVkn: "", ay: {}, pdfMaxMb: 20, canWrite: false, loaded: false,
-  data: { cariler: [], projeler: [], faturalar: [], hareketler: [], dagitim: [] }, acikFat: {}, bosAcik: false, yapAcik: {}, yapKapali: (() => { try { return localStorage.getItem("cari-yap-kapali") === "1"; } catch (e) { return false; } })(), selOde: new Set(), oFiltre: null, ara: null,
+  data: { cariler: [], projeler: [], faturalar: [], hareketler: [], dagitim: [], teklifler: [] }, acikFat: {}, bosAcik: false, yapAcik: {}, yapKapali: (() => { try { return localStorage.getItem("cari-yap-kapali") === "1"; } catch (e) { return false; } })(), selOde: new Set(), oFiltre: null, ara: null,
   agGun: (() => { try { const x = localStorage.getItem("cari-ag-gun"); return x !== null && x !== "" ? x : null; } catch (e) { return null; } })(),
   rTip: "personel", rBas: "", rBit: "", rQ: "", rAcik: {}, fDurum: "tum",
   view: "ozet", detail: null, donem: ymNow(), fTur: "tum", fDonem: "", fQ: "", hTur: "tum", hQ: "",
@@ -269,6 +269,7 @@ const IKON = {
   proje: '<path d="M3.5 7.5h17v11a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8.5 7.5V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5v2M3.5 12.5h17"/>',
   fatura: '<path d="M6 3.5h12v17l-2.5-1.6-2.5 1.6-2.5-1.6-2.5 1.6L6 20.5z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
   hareket: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+  teklif: '<path d="M6.5 3.5h8l4 4v12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M14.5 3.5v4h4M9 12.5h6M9 16h4"/>',
   odenecek: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H18v3"/><path d="M4 7.5v10A1.5 1.5 0 0 0 5.5 19H19a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5.5A1.5 1.5 0 0 1 4 7.5"/><circle cx="16" cy="14" r="1.2"/>',
   rapor: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   agrapor: '<rect x="4" y="5" width="16" height="15" rx="1.5"/><path d="M4 9.5h16M8.5 3.5v3M15.5 3.5v3M8 13.5h2M14 13.5h2M8 16.5h2"/>',
@@ -427,6 +428,342 @@ function mutabakatAc(id) {
   w.document.close(); closeModal();
 }
 
+/* ---------- teklifler: teklif formu, Excel / Word / PDF çıktısı ---------- */
+const TK_DURUM = { taslak: ["Taslak", "mute"], gonderildi: ["Gönderildi", "in"], onaylandi: ["Onaylandı", "ok"], reddedildi: ["Reddedildi", "no"] };
+const TK_BIRIM = ["gün", "saat", "adet", "ay", "hafta", "paket", "kişi"];
+function teklif(id) { return (S.data.teklifler || []).find(t => t.id === id); }
+function tkHesap(t) {
+  const kal = (t.kalemler || []).map(k => Object.assign({}, k, { miktar: num(k.miktar), fiyat: num(k.fiyat), tutar: r2(num(k.miktar) * num(k.fiyat)) }));
+  const ara = r2(kal.reduce((s, k) => s + k.tutar, 0)), kdv = r2(ara * num(t.kdvOran) / 100);
+  const ag = r2(kal.filter(k => k.birim === "gün").reduce((s, k) => s + k.miktar, 0));
+  return { kal, ara, kdv, genel: r2(ara + kdv), ag };
+}
+function tkMusteri(t) { return t.musteriId ? cariAd(t.musteriId) : t.musteriAd || ""; }
+function tkDurumChip(t) { const d = TK_DURUM[t.durum] || TK_DURUM.taslak; return '<span class="chip ' + d[1] + '">' + d[0] + "</span>"; }
+function tkMiktar(n) { return nf.format(n).replace(/,00$/, ""); }
+function tkYeni(preset) {
+  const p = preset || {}, pr = p.projeId ? proje(p.projeId) : null;
+  return { id: "", no: "", tarih: today(), gecerlilik: "", musteriId: p.musteriId || (pr ? pr.musteriId : "") || "", musteriAd: "", projeId: p.projeId || "", baslama: pr ? pr.baslangic || "" : "", teslim: pr ? pr.bitis || "" : "", onay: "",
+    hazirlayan: (S.me && S.me.ad) || "", yetkili: "", isTanimi: pr ? pr.ad : "", kalemler: [{ miktar: "", birim: "gün", aciklama: "", fiyat: "" }], kdvOran: num(vKdv()), sartlar: (S.ay && S.ay.teklif_sartlar) || "", durum: "taslak" };
+}
+function tkAc(id, preset) {
+  const t = id ? teklif(id) : null;
+  S.tk = t ? JSON.parse(JSON.stringify(t)) : tkYeni(preset); S.tkDegisti = !t; S.tkSilOnay = false;
+  S.detail = { type: "teklif", id: id || "" }; S.view = "teklif"; render(); window.scrollTo(0, 0);
+}
+
+function teklifTablo(list, kisa) {
+  if (!list.length) return "";
+  return '<div class="tw"><table class="tk-liste"><thead><tr><th>No</th><th>Tarih</th>' + (kisa ? "" : "<th>Müşteri</th>") + '<th>İş tanımı</th><th class="num">Tutar (KDV hariç)</th><th>Durum</th><th></th></tr></thead><tbody>' +
+    list.map(t => { const h = tkHesap(t); return '<tr class="click" data-tk="' + t.id + '"><td><b>' + esc(t.no) + "</b></td><td>" + fd(t.tarih) + (t.gecerlilik ? '<div class="small muted">Geçerli: ' + fd(t.gecerlilik) + "</div>" : "") + "</td>" +
+      (kisa ? "" : "<td>" + esc(tkMusteri(t)) + (t.projeId && proje(t.projeId) ? '<div class="small muted">Proje: ' + esc(proje(t.projeId).ad) + "</div>" : "") + "</td>") +
+      '<td class="tk-is">' + esc(String(t.isTanimi || "").split("\n")[0].slice(0, 90) || "—") + (h.ag ? '<div class="small muted">' + tkMiktar(h.ag) + " adam/gün</div>" : "") + '</td><td class="num"><b>' + tl(h.ara) + '</b><div class="small muted">KDV dahil ' + tl(h.genel) + "</div></td><td>" + tkDurumChip(t) + "</td>" +
+      '<td class="tk-cikti"><button class="btn sm" data-tk-cikti="xlsx:' + t.id + '" title="Excel indir">Excel</button><button class="btn sm" data-tk-cikti="docx:' + t.id + '" title="Word indir">Word</button><button class="btn sm" data-tk-cikti="pdf:' + t.id + '" title="PDF olarak kaydet / yazdır">PDF</button></td></tr>'; }).join("") +
+    "</tbody></table></div>";
+}
+function vTeklifList() {
+  const all = (S.data.teklifler || []).slice().sort((a, b) => (b.tarih || "").localeCompare(a.tarih || "") || +b.id - +a.id), fl = S.tkFiltre || "tum", q = foldName(S.tkQ || "");
+  let list = all.filter(t => fl === "tum" || t.durum === fl);
+  if (q) list = list.filter(t => foldName([t.no, tkMusteri(t), t.isTanimi, t.projeId && proje(t.projeId) ? proje(t.projeId).ad : ""].join(" ")).includes(q));
+  const T = d => all.filter(t => t.durum === d).reduce((s, t) => s + tkHesap(t).ara, 0);
+  let h = printHead("Teklifler") + '<div class="top"><div><h1>Teklifler</h1><div class="sub">Müşterilere verilen fiyat teklifleri · Excel, Word ve PDF olarak firma antetli çıktı</div></div><div class="actions"><button class="btn" data-act="print">Yazdır</button>' + (S.canWrite ? '<button class="btn primary" data-act="tk-yeni">+ Yeni teklif</button>' : "") + "</div></div>";
+  h += '<div class="kpis">' + kpi("Bekleyen teklif", tl(T("gonderildi")), all.filter(t => t.durum === "gonderildi").length + " teklif · KDV hariç") + kpi("Onaylanan", tl(T("onaylandi")), all.filter(t => t.durum === "onaylandi").length + " teklif · KDV hariç") + kpi("Taslak", String(all.filter(t => t.durum === "taslak").length), "henüz gönderilmedi") + kpi("Reddedilen", String(all.filter(t => t.durum === "reddedildi").length), "teklif") + "</div>";
+  h += '<div class="panel"><div class="toolbar"><div class="seg" role="group" aria-label="Durum">' + [["tum", "Tümü"], ["taslak", "Taslak"], ["gonderildi", "Gönderildi"], ["onaylandi", "Onaylandı"], ["reddedildi", "Reddedildi"]].map(([k, l]) => '<button data-tkfiltre="' + k + '" aria-pressed="' + (fl === k) + '">' + l + "</button>").join("") + '</div><input type="search" id="tk-q" placeholder="Müşteri, no, iş tanımı ara" value="' + esc(S.tkQ || "") + '" style="flex:1;min-width:160px"></div>';
+  h += list.length ? teklifTablo(list) : '<div class="empty"><strong>' + (all.length ? "Eşleşen teklif yok" : "Henüz teklif yok") + "</strong>" + (all.length ? "Filtreyi değiştirin." : "\"Yeni teklif\" ile ilk teklifinizi hazırlayın; proje sayfasından da teklif eklenebilir.") + "</div>";
+  return h + "</div>";
+}
+/** Proje ve müşteri sayfalarındaki teklifler bölümü */
+function teklifPanel(filtre, preset, baslik) {
+  const list = (S.data.teklifler || []).filter(filtre).sort((a, b) => (b.tarih || "").localeCompare(a.tarih || ""));
+  if (!list.length && !S.canWrite) return "";
+  return '<div class="panel"><div class="panel-head"><h2>' + esc(baslik || "Teklifler") + (list.length ? ' <span class="muted small">' + list.length + "</span>" : "") + "</h2>" + (S.canWrite ? '<button class="btn sm" data-act="tk-yeni" data-tk-preset="' + esc(JSON.stringify(preset)) + '">+ Teklif hazırla</button>' : "") + "</div>" +
+    (list.length ? teklifTablo(list, !!preset.musteriId && !preset.projeId) : '<div class="empty small">Henüz teklif yok.</div>') + "</div>";
+}
+
+function vTeklif() {
+  const t = S.tk; if (!t) { S.detail = null; return vTeklifList(); }
+  const ro = RO(), h_ = tkHesap(t), yeni = !t.id, liste = S.tkElle || (!t.musteriId && !!t.musteriAd);
+  const prOpts = opt("", "— Yok —", t.projeId) + S.data.projeler.filter(p => !t.musteriId || p.musteriId === t.musteriId || p.id === t.projeId).map(p => opt(p.id, p.ad + " · " + cariAd(p.musteriId), t.projeId)).join("");
+  let h = '<button class="back" data-nav="teklif">← Teklifler</button><div class="top"><div><h1>' + (yeni ? "Yeni teklif" : "Teklif " + esc(t.no)) + '</h1><div class="meta">' + (yeni ? "<span>Teklif no kaydedince verilir (boş bırakırsanız sıradaki numara)</span>" : "<span>" + esc(tkMusteri(t)) + "</span><span>" + fd(t.tarih) + "</span>" + tkDurumChip(t)) + "</div></div>" +
+    '<div class="actions">' + (!yeni ? '<button class="btn" data-tk-cikti="xlsx:">Excel</button><button class="btn" data-tk-cikti="docx:">Word</button><button class="btn" data-tk-cikti="pdf:">PDF</button>' : "") +
+    (S.canWrite && !yeni ? '<button class="btn" data-act="tk-kopya">Kopyala</button>' : "") + (S.canWrite ? '<button class="btn primary" data-act="tk-kaydet">' + (S.tkBusy ? "Kaydediliyor…" : "Kaydet") + "</button>" : "") + "</div></div>";
+  h += '<form id="tk-form" class="tk-form" novalidate autocomplete="off">';
+  h += '<div class="panel"><div class="panel-head"><h2>Teklif bilgileri</h2></div><div class="form tk-ust">' +
+    '<label class="f">Teklif no<input id="tk-no" value="' + esc(t.no) + '" maxlength="30" placeholder="otomatik"' + ro + "></label>" +
+    '<label class="f">Teklif tarihi<input type="date" id="tk-tarih" value="' + esc(t.tarih) + '" required' + ro + "></label>" +
+    '<label class="f">Geçerlilik tarihi<input type="date" id="tk-gecerlilik" value="' + esc(t.gecerlilik) + '"' + ro + '><span class="tk-hizli">' + (S.canWrite ? [15, 30, 60].map(g => '<button type="button" class="link" data-tk-gecer="' + g + '">' + g + " gün</button>").join("") : "") + "</span></label>" +
+    '<label class="f">Durum<select id="tk-durum"' + ro + ">" + Object.entries(TK_DURUM).map(([k, d]) => opt(k, d[0], t.durum)).join("") + "</select></label>" +
+    '<label class="f tk-genis">Müşteri' + (liste ? '<span class="tk-mus"><input id="tk-musad" value="' + esc(t.musteriAd) + '" maxlength="150" placeholder="Müşteri / firma adı"' + ro + '>' + (S.canWrite ? '<button type="button" class="btn sm" data-act="tk-mus-liste">Listeden seç</button>' : "") + "</span>" :
+      '<span class="tk-mus"><select id="tk-musteri"' + ro + ">" + cariOpts("musteri", t.musteriId, "— Seçin —") + "</select>" + (S.canWrite ? '<button type="button" class="btn sm" data-act="tk-mus-elle" title="Henüz cari kartı olmayan bir firma için">Listede yok</button>' : "") + "</span>") + "</label>" +
+    '<label class="f">Müşteri yetkilisi<input id="tk-yetkili" value="' + esc(t.yetkili) + '" maxlength="100" placeholder="Ad soyad"' + ro + "></label>" +
+    '<label class="f">Hazırlayan<input id="tk-hazirlayan" value="' + esc(t.hazirlayan) + '" maxlength="100"' + ro + "></label>" +
+    '<label class="f tk-genis">Proje<select id="tk-proje"' + ro + ">" + prOpts + "</select></label>" +
+    '<label class="f">Başlama tarihi<input type="date" id="tk-baslama" value="' + esc(t.baslama) + '"' + ro + "></label>" +
+    '<label class="f">Teslim tarihi<input type="date" id="tk-teslim" value="' + esc(t.teslim) + '"' + ro + "></label>" +
+    '<label class="f">Onay tarihi<input type="date" id="tk-onay" value="' + esc(t.onay) + '"' + ro + "></label>" +
+    '<label class="f">KDV oranı<select id="tk-kdv"' + ro + ">" + [...new Set([...kdvListe().map(Number), num(t.kdvOran)])].map(x => opt(String(x), "%" + x, String(num(t.kdvOran)))).join("") + "</select></label>" +
+    '<label class="f full">İş tanımı<textarea id="tk-is" rows="2" maxlength="4000" placeholder="ör. Proje analiz, test ve geçmiş veri gönderimi"' + ro + ">" + esc(t.isTanimi) + "</textarea></label></div></div>";
+  h += '<div class="panel"><div class="panel-head"><h2>Kalemler</h2><span class="small muted">Tutar = miktar × birim fiyat (KDV hariç)</span></div><div class="tk-kalemler" role="table" aria-label="Teklif kalemleri"><div class="tk-k tk-kbas" role="row"><span>Miktar</span><span>Birim</span><span>Açıklama</span><span class="num">Birim fiyatı</span><span class="num">Tutar</span><span></span></div>' +
+    t.kalemler.map((k, i) => '<div class="tk-k" role="row" data-i="' + i + '">' +
+      '<input class="num" data-k="miktar" inputmode="decimal" aria-label="Miktar" value="' + esc(k.miktar === "" || k.miktar == null ? "" : tkMiktar(num(k.miktar))) + '" placeholder="0"' + ro + ">" +
+      '<select data-k="birim" aria-label="Birim"' + ro + ">" + TK_BIRIM.map(b => opt(b, b, k.birim || "gün")).join("") + "</select>" +
+      '<input data-k="aciklama" aria-label="Açıklama" value="' + esc(k.aciklama) + '" maxlength="500" placeholder="ör. Analiz / test / dokümantasyon"' + ro + ">" +
+      '<input class="num" data-k="fiyat" inputmode="decimal" aria-label="Birim fiyatı" value="' + esc(k.fiyat === "" || k.fiyat == null ? "" : nf.format(num(k.fiyat))) + '" placeholder="0,00"' + ro + ">" +
+      '<span class="num tk-tutar" data-tutar="' + i + '">' + tl(h_.kal[i] ? h_.kal[i].tutar : 0) + "</span>" +
+      (S.canWrite && t.kalemler.length > 1 ? '<button type="button" class="btn ghost sm tk-ksil" data-tk-ksil="' + i + '" aria-label="Kalemi sil">✕</button>' : "<span></span>") + "</div>").join("") +
+    "</div>" + (S.canWrite ? '<button type="button" class="btn sm" data-act="tk-kalem">+ Kalem ekle</button>' : "") +
+    '<div class="tk-toplam" id="tk-toplam">' + tkToplamHtml(t, h_) + "</div></div>";
+  h += '<div class="panel"><div class="panel-head"><h2>Şartlar ve notlar</h2><span class="small muted">Çıktıda kalemlerin altında yer alır' + (S.canWrite ? " · varsayılan metin Ayarlar > Firma bilgilerinden değiştirilir" : "") + '</span></div><textarea id="tk-sartlar" rows="4" maxlength="3000" placeholder="ör. Fiyatlara KDV dahil değildir. Ödeme: fatura tarihinden itibaren 30 gün."' + ro + ">" + esc(t.sartlar) + "</textarea></div>";
+  h += "</form>";
+  if (!yeni && S.canWrite) h += '<div class="tk-alt">' + (S.tkSilOnay ? '<span class="small">Teklif kalıcı olarak silinecek.</span><button class="btn" data-act="tk-sil-vazgec">Vazgeç</button><button class="btn danger" data-act="tk-sil-evet">Evet, sil</button>' : '<button class="btn danger ghost" data-act="tk-sil">Teklifi sil</button>') + "</div>";
+  if (!firmaBilgiVar()) h += '<div class="small muted tk-ipucu">İpucu: Çıktılardaki firma adresi, telefon, e-posta ve web adresi Ayarlar > Firma ve uygulama bölümünden girilir.</div>';
+  return h;
+}
+function firmaBilgiVar() { const a = S.ay || {}; return !!(a.firma_adres || a.firma_telefon || a.firma_eposta || a.firma_web); }
+function tkToplamHtml(t, h_) {
+  return "<div><span>Toplam</span><b>" + tl(h_.ara) + "</b></div><div><span>KDV %" + num(t.kdvOran) + "</span><b>" + tl(h_.kdv) + '</b></div><div class="genel"><span>Genel toplam</span><b>' + tl(h_.genel) + "</b></div>" + (h_.ag ? '<div class="ag"><span>Toplam A/G</span><b>' + tkMiktar(h_.ag) + " gün</b></div>" : "");
+}
+/** Formdaki değerleri S.tk'ye okur (yeniden çizmeden; odak kaybolmasın) */
+function tkOku() {
+  const t = S.tk; if (!t || !document.getElementById("tk-form")) return;
+  const g = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
+  [["no", "tk-no"], ["tarih", "tk-tarih"], ["gecerlilik", "tk-gecerlilik"], ["durum", "tk-durum"], ["yetkili", "tk-yetkili"], ["hazirlayan", "tk-hazirlayan"], ["projeId", "tk-proje"], ["baslama", "tk-baslama"], ["teslim", "tk-teslim"], ["onay", "tk-onay"], ["isTanimi", "tk-is"], ["sartlar", "tk-sartlar"]].forEach(([k, id]) => { const x = g(id); if (x !== undefined) t[k] = x; });
+  if (g("tk-musteri") !== undefined) { t.musteriId = g("tk-musteri"); t.musteriAd = ""; }
+  if (g("tk-musad") !== undefined) { t.musteriAd = g("tk-musad"); t.musteriId = ""; }
+  if (g("tk-kdv") !== undefined) t.kdvOran = num(g("tk-kdv"));
+  document.querySelectorAll(".tk-k[data-i]").forEach(r => { const k = t.kalemler[+r.dataset.i]; if (!k) return; r.querySelectorAll("[data-k]").forEach(e => { k[e.dataset.k] = e.dataset.k === "miktar" || e.dataset.k === "fiyat" ? (e.value.trim() === "" ? "" : num(e.value)) : e.value; }); });
+}
+function tkCanli() {
+  tkOku(); S.tkDegisti = true; const t = S.tk, h_ = tkHesap(t);
+  h_.kal.forEach((k, i) => { const e = document.querySelector('[data-tutar="' + i + '"]'); if (e) e.textContent = tl(k.tutar); });
+  const tp = document.getElementById("tk-toplam"); if (tp) tp.innerHTML = tkToplamHtml(t, h_);
+}
+async function tkKaydet(sessiz) {
+  tkOku(); const t = S.tk;
+  if (!t.musteriId && !String(t.musteriAd || "").trim()) { toast("Müşteri seçin ya da adını yazın."); return null; }
+  if (!t.kalemler.some(k => String(k.aciklama || "").trim() || num(k.miktar) || num(k.fiyat))) { toast("En az bir kalem girin."); return null; }
+  S.tkBusy = true; if (!sessiz) render();
+  try {
+    const j = await api("teklif_kaydet", { body: t });
+    S.data.teklifler = S.data.teklifler || []; upsert("teklifler", j.rec);
+    S.tk = JSON.parse(JSON.stringify(j.rec)); S.tkDegisti = false; S.tkElle = false; S.detail = { type: "teklif", id: j.rec.id }; S.tkBusy = false; render();
+    if (!sessiz) toast("Teklif kaydedildi · no " + j.rec.no);
+    return j.rec;
+  } catch (e) { S.tkBusy = false; render(); toast(e.message); return null; }
+}
+async function tkCikti(tur, id) {
+  let t = id ? teklif(id) : S.tk;
+  if (!id && S.canWrite && (S.tkDegisti || !t.id)) { t = await tkKaydet(true); if (!t) return; }
+  if (!t) return;
+  try {
+    if (tur === "pdf") return tkPdf(t);
+    toast(tur === "xlsx" ? "Excel hazırlanıyor…" : "Word hazırlanıyor…");
+    const blob = tur === "xlsx" ? await tkExcel(t) : await tkWord(t);
+    indir(blob, tkDosyaAdi(t) + "." + tur);
+  } catch (e) { console.error(e); toast("Dosya oluşturulamadı: " + e.message); }
+}
+function tkDosyaAdi(t) { return ("Teklif-" + t.no + "-" + tkMusteri(t)).normalize("NFC").replace(/[\\/:*?"<>|\x00-\x1F]+/g, " ").replace(/\s+/g, "-").slice(0, 80).replace(/[.\-]+$/, ""); }
+
+/* Çıktı ortak verisi */
+function tkBelge(t) {
+  const a = S.ay || {}, h_ = tkHesap(t);
+  const iletisim = [a.firma_eposta && "E-posta: " + a.firma_eposta, a.firma_telefon && "Telefon: " + a.firma_telefon, a.firma_web].filter(Boolean);
+  const sol = [["Başlama tarihi", fd(t.baslama)], ["Teslim tarihi", fd(t.teslim)], ["Onay tarihi", fd(t.onay)], t.projeId && proje(t.projeId) ? ["Proje", proje(t.projeId).ad] : null].filter(Boolean);
+  const sag = [["Teklif tarihi", fd(t.tarih)], ["Teklif no", t.no], ["Müşteri", tkMusteri(t)], ["Geçerlilik tarihi", fd(t.gecerlilik)], ["Hazırlayan", t.hazirlayan], ["Müşteri yetkilisi", t.yetkili]];
+  return { a, h: h_, firma: a.firma_ad || a.uygulama_ad || "", baslik: (a.firma_ad || "") + " Teklif Formu", adres: a.firma_adres || "", vkn: a.firma_vkn || "", iletisim, sol, sag };
+}
+/** Logo: PNG/JPEG baytları ve piksel boyutu (WEBP/GIF ise PNG'ye çevrilir). */
+async function tkLogo() {
+  const src = logoSrc(); if (!src) return null;
+  try {
+    const blob = await (await fetch(src, { credentials: "same-origin" })).blob();
+    const url = URL.createObjectURL(blob), img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    let data, ext = blob.type === "image/jpeg" ? "jpeg" : "png";
+    if (blob.type === "image/png" || blob.type === "image/jpeg") data = new Uint8Array(await blob.arrayBuffer());
+    else { const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0); data = new Uint8Array(await (await new Promise(r => c.toBlob(r, "image/png"))).arrayBuffer()); ext = "png"; }
+    URL.revokeObjectURL(url);
+    return { data, ext, w: img.naturalWidth || 400, h: img.naturalHeight || 120 };
+  } catch (e) { return null; }
+}
+function tkSigdir(l, maxW, maxH) { const o = Math.min(maxW / l.w, maxH / l.h, 1.5); return { w: Math.round(l.w * o), h: Math.round(l.h * o) }; }
+
+/* --- Excel --- */
+async function tkExcel(t) {
+  const B = tkBelge(t), h_ = B.h, logo = await tkLogo(), JSZip = await loadJSZip(), z = new JSZip();
+  const x = xmlEsc, seri = iso => { const [y, m, d] = iso.split("-").map(Number); return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; };
+  // stiller: 0 normal, 1 başlık, 2 adres(italik gri), 3 etiket kalın, 4 değer, 5 tarih, 6 tablo başlığı, 7 miktar, 8 metin hücre, 9 para, 10 toplam etiketi, 11 toplam para, 12 genel toplam etiketi, 13 genel toplam para, 14 uzun metin(wrap), 15 küçük gri, 16 değer kalın, 17 A/G sayı
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="3"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;₺&quot;"/><numFmt numFmtId="166" formatCode="#,##0.##"/></numFmts>' +
+    '<fonts count="7"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF111111"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F3F6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF111111"/></top><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF111111"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="20">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment horizontal="left"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"><alignment horizontal="left"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="center" vertical="top"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="top"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment horizontal="right"/></xf>' +
+    '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+    '<xf numFmtId="0" fontId="5" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="right"/></xf>' +
+    '<xf numFmtId="165" fontId="5" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment horizontal="left" wrapText="1"/></xf>' +
+    '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"><alignment horizontal="left"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="3" xfId="0" applyBorder="1"/>' +
+    '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"><alignment horizontal="right"/></xf>' +
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const rows = {}, merge = [], yuk = {};
+  const put = (ref, xml) => { const r = +ref.replace(/^[A-Z]+/, ""); (rows[r] = rows[r] || []).push([ref, xml]); };
+  const s = (ref, v, st) => { if (v == null || v === "") { if (st) put(ref, '<c r="' + ref + '" s="' + st + '"/>'); return; } put(ref, '<c r="' + ref + '" s="' + (st || 0) + '" t="inlineStr"><is><t xml:space="preserve">' + x(v) + "</t></is></c>"); };
+  const n = (ref, v, st) => put(ref, '<c r="' + ref + '" s="' + st + '"><v>' + (+v || 0) + "</v></c>");
+  const f = (ref, fm, v, st) => put(ref, '<c r="' + ref + '" s="' + st + '"><f>' + x(fm) + "</f><v>" + (+v || 0) + "</v></c>");
+  const d = (ref, iso, st) => iso ? put(ref, '<c r="' + ref + '" s="' + (st || 5) + '"><v>' + seri(iso) + "</v></c>") : null;
+  // Antet: solda firma adı, adres ve iletişim; sağda logo (F1)
+  s("B1", B.firma, 1); merge.push("B1:E1"); yuk[1] = 24;
+  s("B2", [B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · "), 15); merge.push("B2:E2"); yuk[2] = 15;
+  s("B3", B.iletisim.join(" · "), 15); merge.push("B3:E3"); yuk[3] = 15;
+  if (logo) { const o = tkSigdir(logo, 260, 66); yuk[1] = Math.max(24, Math.round(o.h * 0.75) - 26); }
+  for (const c of "BCDEFG") s(c + "4", "", 18);
+  s("B6", "TEKLİF FORMU", 1); yuk[6] = 26;
+  // Bilgi blokları
+  const sagSat = [["Teklif tarihi", t.tarih, "d"], ["Teklif no", t.no], ["Müşteri", tkMusteri(t), "b"], ["Geçerlilik tarihi", t.gecerlilik, "d"], ["Hazırlayan", t.hazirlayan], ["Müşteri yetkilisi", t.yetkili]];
+  sagSat.forEach(([l, v, tip], i) => { const r = 8 + i; s("F" + r, l + " :", 3); if (tip === "d") d("G" + r, v); else s("G" + r, v, tip === "b" ? 16 : 4); });
+  const solSat = [["Başlama tarihi", t.baslama], ["Teslim tarihi", t.teslim], ["Onay tarihi", t.onay]];
+  solSat.forEach(([l, v], i) => { const r = 8 + i; s("B" + r, l + " :", 3); d("C" + r, v); merge.push("C" + r + ":D" + r); });
+  if (t.projeId && proje(t.projeId)) { s("B11", "Proje :", 3); s("C11", proje(t.projeId).ad, 4); merge.push("C11:D11"); }
+  // İş tanımı
+  s("B15", "İş Tanımı :", 3);
+  s("B16", t.isTanimi || "", 14); merge.push("B16:G16"); yuk[16] = Math.max(18, 15 * Math.ceil(Math.max(1, String(t.isTanimi || "").split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 110)), 0))));
+  // Kalemler
+  const H = 18; ["MİKTAR", "BİRİM", "AÇIKLAMA", "BİRİM FİYATI", "TUTAR"].forEach((l, i) => s("BCDEF"[i] + H, l, 6)); merge.push("F" + H + ":G" + H); s("G" + H, "", 6); yuk[H] = 22;
+  h_.kal.forEach((k, i) => {
+    const r = H + 1 + i;
+    n("B" + r, k.miktar, 7); s("C" + r, k.birim, 8); s("D" + r, k.aciklama, 8); n("E" + r, k.fiyat, 9); f("F" + r, "B" + r + "*E" + r, k.tutar, 9); s("G" + r, "", 9); merge.push("F" + r + ":G" + r);
+    if (String(k.aciklama).length > 48) yuk[r] = 15 * Math.ceil(String(k.aciklama).length / 48);
+  });
+  const son = H + Math.max(1, h_.kal.length), aralik = "F" + (H + 1) + ":F" + son;
+  let r = son + 2;
+  const top = (etk, fm, v, stE, stF) => { s("E" + r, etk, stE); f("F" + r, fm, v, stF); s("G" + r, "", stF); merge.push("F" + r + ":G" + r); return r++; };
+  const rT = top("Toplam :", "SUM(" + aralik + ")", h_.ara, 10, 11);
+  const rK = top("KDV %" + num(t.kdvOran) + " :", "ROUND(F" + rT + "*" + num(t.kdvOran) / 100 + ",2)", h_.kdv, 10, 11);
+  top("Genel Toplam :", "F" + rT + "+F" + rK, h_.genel, 12, 13);
+  if (h_.ag) top("Toplam A/G (gün) :", 'SUMIF(C' + (H + 1) + ":C" + son + ',"gün",B' + (H + 1) + ":B" + son + ")", h_.ag, 10, 19);
+  r++;
+  if (t.sartlar) { s("B" + r, "Şartlar ve notlar :", 3); r++; s("B" + r, t.sartlar, 15); merge.push("B" + r + ":G" + r); yuk[r] = 13 * String(t.sartlar).split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 120)), 0) + 4; r += 2; }
+  r += 2; s("B" + r, (B.firma || "Firma"), 3); merge.push("B" + r + ":D" + r); s("F" + r, "Müşteri onayı", 3); merge.push("F" + r + ":G" + r);
+  r++; s("B" + r, "İmza / kaşe", 15); s("F" + r, "İmza / kaşe / tarih", 15); yuk[r + 1] = 40; r++;
+  const last = r + 1;
+  const satirlar = Object.keys(rows).map(Number).sort((a, b) => a - b), kolSira = c => c.charCodeAt(0);
+  const tumSat = [...new Set([...satirlar, ...Object.keys(yuk).map(Number)])].sort((a, b) => a - b);
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:G' + last + '"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>' +
+    '<cols><col min="1" max="1" width="2.6" customWidth="1"/><col min="2" max="2" width="17" customWidth="1"/><col min="3" max="3" width="11" customWidth="1"/><col min="4" max="4" width="46" customWidth="1"/><col min="5" max="5" width="17" customWidth="1"/><col min="6" max="6" width="19" customWidth="1"/><col min="7" max="7" width="24" customWidth="1"/><col min="8" max="8" width="2.6" customWidth="1"/></cols><sheetData>' +
+    tumSat.map(i => '<row r="' + i + '"' + (yuk[i] ? ' ht="' + yuk[i] + '" customHeight="1"' : "") + ">" + (rows[i] || []).sort((p, q) => kolSira(p[0]) - kolSira(q[0])).map(c => c[1]).join("") + "</row>").join("") +
+    '</sheetData><mergeCells count="' + merge.length + '">' + merge.map(m => '<mergeCell ref="' + m + '"/>').join("") + "</mergeCells>" +
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+    '<headerFooter><oddFooter>&amp;C&amp;8' + x(B.firma) + ' · Teklif ' + x(t.no) + ' · Sayfa &amp;P / &amp;N</oddFooter></headerFooter>' + (logo ? '<drawing r:id="rId1"/>' : "") + "</worksheet>";
+  z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    (logo ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : "") + "</Types>");
+  z.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  z.file("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Teklif" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Teklif!$A$1:$H$' + last + "</definedName></definedNames><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
+  z.file("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  z.file("xl/styles.xml", styles);
+  z.file("xl/worksheets/sheet1.xml", sheet);
+  if (logo) {
+    const o = tkSigdir(logo, 260, 66), E = 9525;
+    z.file("xl/worksheets/_rels/sheet1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>');
+    z.file("xl/drawings/_rels/drawing1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.' + logo.ext + '"/></Relationships>');
+    z.file("xl/drawings/drawing1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<xdr:oneCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx="' + o.w * E + '" cy="' + o.h * E + '"/>' +
+      '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + o.w * E + '" cy="' + o.h * E + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>');
+    z.file("xl/media/logo." + logo.ext, logo.data);
+  }
+  return z.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+/* --- Word --- */
+async function tkWord(t) {
+  const B = tkBelge(t), h_ = B.h, logo = await tkLogo(), JSZip = await loadJSZip(), z = new JSZip(), x = xmlEsc;
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const run = (txt, o = {}) => String(txt ?? "").split("\n").map((l, i) => (i ? "<w:r><w:br/></w:r>" : "") + "<w:r><w:rPr>" + (o.b ? "<w:b/>" : "") + (o.i ? "<w:i/>" : "") + (o.c ? '<w:color w:val="' + o.c + '"/>' : "") + (o.sz ? '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' : "") + '</w:rPr><w:t xml:space="preserve">' + x(l) + "</w:t></w:r>").join("");
+  const par = (ic, o = {}) => "<w:p><w:pPr>" + (o.sp != null ? '<w:spacing w:before="' + (o.bf || 0) + '" w:after="' + o.sp + '"/>' : "") + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : "") + "</w:pPr>" + ic + "</w:p>";
+  const hucre = (ic, w, o = {}) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.span ? '<w:gridSpan w:val="' + o.span + '"/>' : "") + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : "") + (o.alt ? '<w:tcBorders><w:bottom w:val="single" w:sz="4" w:color="D0D5DD"/></w:tcBorders>' : "") + (o.ust ? '<w:tcBorders><w:top w:val="single" w:sz="12" w:color="111111"/></w:tcBorders>' : "") + '<w:vAlign w:val="' + (o.va || "top") + '"/></w:tcPr>' + (Array.isArray(ic) ? ic.join("") : ic) + "</w:tc>";
+  const tablo = (gen, satirlar, o = {}) => '<w:tbl><w:tblPr><w:tblW w:w="' + gen.reduce((a, b) => a + b, 0) + '" w:type="dxa"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : "") + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' + gen.map(g => '<w:gridCol w:w="' + g + '"/>').join("") + "</w:tblGrid>" + satirlar.join("") + "</w:tbl>";
+  const satir = (hc, bas) => "<w:tr>" + (bas ? '<w:trPr><w:tblHeader/></w:trPr>' : "") + hc.join("") + "</w:tr>";
+  const TOPW = 10200;
+  // Antet (her sayfada): solda firma bilgisi, sağda logo
+  let logoXml = "";
+  if (logo) {
+    const o = tkSigdir(logo, 210, 60), E = 9525;
+    logoXml = '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + o.w * E + '" cy="' + o.h * E + '"/><wp:docPr id="1" name="Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + o.w * E + '" cy="' + o.h * E + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  }
+  const antetSol = [par(run(B.firma, { b: true, sz: 24 }), { sp: 20 }), B.adres || B.vkn ? par(run([B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · "), { sz: 16, c: "555555" }), { sp: 20 }) : "", B.iletisim.length ? par(run(B.iletisim.join(" · "), { sz: 16, c: "555555" }), { sp: 0 }) : ""].join("") || par("");
+  const header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ' + W + ">" + tablo([6400, 3800], [satir([hucre(antetSol, 6400, { va: "center" }), hucre(par(logoXml, { jc: "right", sp: 0 }), 3800, { va: "center" })])]) + '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="111111"/></w:pBdr><w:spacing w:after="0"/></w:pPr></w:p></w:hdr>';
+  const footer = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + W + "><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>" + run(B.firma + " · Teklif " + t.no + " · Sayfa ", { sz: 16, c: "777777" }) + '<w:fldSimple w:instr="PAGE"><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="777777"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>';
+  // gövde
+  const bilgi = (sat) => sat.filter(([, v]) => v).map(([l, v]) => par(run(l + ": ", { b: true, sz: 19 }) + run(v, { sz: 19 }), { sp: 40 })).join("") || par("");
+  let body = par(run("TEKLİF FORMU", { b: true, sz: 32 }), { sp: 160, bf: 120 });
+  body += tablo([5100, 5100], [satir([hucre(bilgi(B.sag), 5100), hucre(bilgi(B.sol), 5100)])]);
+  if (t.isTanimi) body += par(run("İş tanımı", { b: true, sz: 21 }), { sp: 60, bf: 200 }) + par(run(t.isTanimi, { sz: 20 }), { sp: 120 });
+  const kg = [1300, 1000, 4300, 1800, 1800];
+  const kb = ["Miktar", "Birim", "Açıklama", "Birim fiyatı", "Tutar"].map((l, i) => hucre(par(run(l, { b: true, c: "FFFFFF", sz: 18 }), { jc: i >= 3 ? "right" : i < 2 ? "center" : "left", sp: 0 }), kg[i], { fill: "1F2937", va: "center" }));
+  const ks = h_.kal.map(k => satir([
+    hucre(par(run(tkMiktar(k.miktar), { sz: 19 }), { jc: "center", sp: 0 }), kg[0], { alt: 1 }), hucre(par(run(k.birim, { sz: 19 }), { jc: "center", sp: 0 }), kg[1], { alt: 1 }),
+    hucre(par(run(k.aciklama, { sz: 19 }), { sp: 0 }), kg[2], { alt: 1 }), hucre(par(run(tl(k.fiyat), { sz: 19 }), { jc: "right", sp: 0 }), kg[3], { alt: 1 }), hucre(par(run(tl(k.tutar), { sz: 19 }), { jc: "right", sp: 0 }), kg[4], { alt: 1 })]));
+  body += par("", { sp: 80, bf: 120 }) + tablo(kg, [satir(kb, true), ...ks]);
+  const tp = [["Toplam", tl(h_.ara)], ["KDV %" + num(t.kdvOran), tl(h_.kdv)], ["Genel toplam", tl(h_.genel), 1]];
+  if (h_.ag) tp.push(["Toplam A/G", tkMiktar(h_.ag) + " gün"]);
+  body += par("", { sp: 60 }) + tablo([2400, 2000], tp.map(([l, v, g]) => satir([hucre(par(run(l, { b: true, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2400, g ? { fill: "F1F3F6", ust: 1 } : {}), hucre(par(run(v, { b: !!g, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2000, g ? { fill: "F1F3F6", ust: 1 } : {})])), { jc: "right" });
+  if (t.sartlar) body += par(run("Şartlar ve notlar", { b: true, sz: 21 }), { sp: 60, bf: 280 }) + par(run(t.sartlar, { sz: 18, c: "333333" }), { sp: 120 });
+  body += par("", { sp: 0, bf: 360 }) + tablo([5100, 5100], [satir([hucre(par(run((B.firma || "Firma") + "\nİmza / kaşe", { b: true, sz: 19 }), { sp: 0 }) + par("", { sp: 900 }), 5100), hucre(par(run("Müşteri onayı\nİmza / kaşe / tarih", { b: true, sz: 19 }), { sp: 0 }) + par("", { sp: 900 }), 5100)])]);
+  const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W + "><w:body>" + body +
+    '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1900" w:right="850" w:bottom="1000" w:left="850" w:header="450" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  const stil = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="tr-TR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
+  z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>');
+  z.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rIdF" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
+  z.file("word/_rels/header1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + (logo ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.' + logo.ext + '"/>' : "") + "</Relationships>");
+  if (logo) z.file("word/media/logo." + logo.ext, logo.data);
+  z.file("word/document.xml", doc); z.file("word/styles.xml", stil); z.file("word/header1.xml", header); z.file("word/footer1.xml", footer);
+  return z.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+}
+
+/* --- PDF: antetli yazdırma sayfası (tarayıcıda "PDF olarak kaydet") --- */
+function tkPdf(t) {
+  const B = tkBelge(t), h_ = B.h, w = window.open("", "_blank");
+  if (!w) { toast("Tarayıcı yeni pencereyi engelledi; açılır pencerelere izin verin."); return; }
+  const logo = logoSrc() ? '<img src="' + new URL(logoSrc(), location.href).href + '" alt="">' : "";
+  const bilgi = sat => sat.filter(([, v]) => v).map(([l, v]) => "<div><span>" + esc(l) + "</span><b>" + esc(v) + "</b></div>").join("");
+  w.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>' + esc(tkDosyaAdi(t)) + "</title><style>" +
+    "@page{size:A4;margin:14mm 13mm 16mm}*{box-sizing:border-box}body{font-family:'Segoe UI',Calibri,system-ui,-apple-system,sans-serif;color:#111;margin:0 auto;max-width:800px;padding:24px;font-size:12.5px;line-height:1.5}" +
+    ".antet{display:flex;justify-content:space-between;align-items:center;gap:24px;border-bottom:2px solid #111;padding-bottom:12px}.antet b{font-size:16px;display:block}.antet small{display:block;color:#555;font-size:11px}.antet img{max-height:64px;max-width:230px}" +
+    "h1{font-size:20px;letter-spacing:.04em;margin:20px 0 12px}.bilgi{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;margin-bottom:16px}.bilgi div{display:flex;gap:8px;border-bottom:1px dotted #ddd;padding:3px 0}.bilgi span{color:#555;min-width:120px}" +
+    "h3{font-size:13px;margin:16px 0 6px}.is{white-space:pre-wrap}table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#1f2937;color:#fff;font-weight:600;padding:7px 8px;text-align:left;font-size:12px}td{padding:7px 8px;border-bottom:1px solid #d0d5dd;vertical-align:top}.n{text-align:right;white-space:nowrap}.c{text-align:center}" +
+    ".top{width:46%;margin:12px 0 0 auto}.top td{border:0;padding:4px 8px}.top tr.g td{border-top:2px solid #111;background:#f1f3f6;font-weight:700;font-size:14px}.sart{white-space:pre-wrap;color:#333;font-size:11.5px}" +
+    ".imza{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:34px}.imza div{border-top:1px solid #111;padding-top:6px;min-height:80px;font-weight:600}.imza small{display:block;font-weight:400;color:#555}" +
+    ".yaz{position:fixed;top:12px;right:12px;font:inherit;padding:8px 14px;border:0;border-radius:8px;background:#2f56d6;color:#fff;cursor:pointer}@media print{.yaz{display:none}body{padding:0}thead{display:table-header-group}tr{break-inside:avoid}}</style></head><body>" +
+    '<button class="yaz" onclick="print()">PDF olarak kaydet / yazdır</button>' +
+    '<div class="antet"><div><b>' + esc(B.firma) + "</b>" + (B.adres || B.vkn ? "<small>" + esc([B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · ")) + "</small>" : "") + (B.iletisim.length ? "<small>" + esc(B.iletisim.join(" · ")) + "</small>" : "") + "</div>" + logo + "</div>" +
+    "<h1>TEKLİF FORMU</h1><div class=\"bilgi\"><div style=\"display:block;border:0\">" + bilgi(B.sag) + '</div><div style="display:block;border:0">' + bilgi(B.sol) + "</div></div>" +
+    (t.isTanimi ? '<h3>İş tanımı</h3><div class="is">' + esc(t.isTanimi) + "</div>" : "") +
+    '<table><thead><tr><th class="c">Miktar</th><th class="c">Birim</th><th>Açıklama</th><th class="n">Birim fiyatı</th><th class="n">Tutar</th></tr></thead><tbody>' +
+    h_.kal.map(k => '<tr><td class="c">' + tkMiktar(k.miktar) + '</td><td class="c">' + esc(k.birim) + "</td><td>" + esc(k.aciklama) + '</td><td class="n">' + tl(k.fiyat) + '</td><td class="n">' + tl(k.tutar) + "</td></tr>").join("") + "</tbody></table>" +
+    '<table class="top"><tr><td class="n">Toplam</td><td class="n">' + tl(h_.ara) + '</td></tr><tr><td class="n">KDV %' + num(t.kdvOran) + '</td><td class="n">' + tl(h_.kdv) + '</td></tr><tr class="g"><td class="n">Genel toplam</td><td class="n">' + tl(h_.genel) + "</td></tr>" + (h_.ag ? '<tr><td class="n">Toplam A/G</td><td class="n">' + tkMiktar(h_.ag) + " gün</td></tr>" : "") + "</table>" +
+    (t.sartlar ? '<h3>Şartlar ve notlar</h3><div class="sart">' + esc(t.sartlar) + "</div>" : "") +
+    '<div class="imza"><div>' + esc(B.firma || "Firma") + "<small>İmza / kaşe</small></div><div>Müşteri onayı<small>İmza / kaşe / tarih</small></div></div>" +
+    "<script>window.onload=function(){setTimeout(function(){print()},300)}<\/script></body></html>");
+  w.document.close();
+}
+
 /* ---------- personel girişi: kendi faturaları ve ödemeleri ---------- */
 function portalOzet() {
   const fs = S.data.faturalar, T = { fat: 0, od: 0 };
@@ -505,14 +842,14 @@ async function portalSil(id) {
 /* ---------- menü ---------- */
 function navItems() {
   if (S.personel) return [["benim", "Hesabım"]];
-  const n = [["ozet", "Özet"], ["personel", "Personel"], ["musteri", "Müşteriler"], ["proje", "Projeler"], ["fatura", "Faturalar"], ["hareket", "Ödeme / Tahsilat"], ["odenecek", "Personel ödemeleri"]];
+  const n = [["ozet", "Özet"], ["personel", "Personel"], ["musteri", "Müşteriler"], ["proje", "Projeler"], ["teklif", "Teklifler"], ["fatura", "Faturalar"], ["hareket", "Ödeme / Tahsilat"], ["odenecek", "Personel ödemeleri"]];
   if (S.canWrite) n.push(["arsiv", "PDF arşiv yükle"]);
-  n.splice(7, 0, ["rapor", "Raporlar"], ["agrapor", "A/G Raporu"]);
+  n.splice(8, 0, ["rapor", "Raporlar"], ["agrapor", "A/G Raporu"]);
   n.push(["ayar", "Ayarlar"]);
   return n;
 }
 function renderNav() {
-  const counts = { personel: S.data.cariler.filter(c => c.tip === "personel").length, musteri: S.data.cariler.filter(c => c.tip === "musteri").length, proje: S.data.projeler.length, fatura: S.data.faturalar.length, hareket: S.data.hareketler.length };
+  const counts = { personel: S.data.cariler.filter(c => c.tip === "personel").length, musteri: S.data.cariler.filter(c => c.tip === "musteri").length, proje: S.data.projeler.length, teklif: (S.data.teklifler || []).length, fatura: S.data.faturalar.length, hareket: S.data.hareketler.length };
   const uyari = S.personel ? {} : { ozet: S.loaded ? vadeAktif().length : 0, odenecek: S.loaded ? odenecekler().filter(x => x.d === "tahsil").length : 0 };
   document.getElementById("nav").innerHTML = navItems().map(([k, l]) => (k === "rapor" || k === "ayar" ? '<div class="nav-ayrac" role="presentation"></div>' : "") + '<button data-nav="' + k + '" aria-current="' + (S.view === k) + '">' + ic(k) + '<span class="nl">' + l + "</span>" + (uyari[k] ? '<span class="cnt uyari" title="' + (k === "ozet" ? "Vadesi geçen / yaklaşan fatura" : "Müşterisi ödedi, ödenebilir") + '">' + uyari[k] + "</span>" : counts[k] != null ? '<span class="cnt">' + counts[k] + "</span>" : "") + "</button>").join("") +
     '<button class="nav-logout" data-act="logout">' + ic("cikis") + '<span class="nl">Çıkış yap</span></button>';
@@ -812,6 +1149,7 @@ function vCari(id) {
     selBar += '<div class="banner"><span><b>' + tl(bt) + " tutarında " + (c.tip === "personel" ? "ödeme" : "tahsilat") + ' hiçbir faturaya bağlı değil.</b> Eskiden yeniye açık faturalara otomatik eşleştirebilirsiniz.</span><button class="btn" data-act="auto-match" data-id="' + id + '">Faturalarla eşleştir</button></div>';
   }
   h += selBar + '<div class="panel"><div class="panel-head"><h2>Faturalar</h2><span class="small muted">En yeni fatura en üstte · ' + (c.tip === "personel" ? "ödeme" : "tahsilat") + ' detayı için faturaya tıklayın</span>' + (Object.keys(S.acikFat).length ? '<button class="btn ghost sm noprint" data-act="fat-kapat">Tümünü kapat</button>' : '<button class="btn ghost sm noprint" data-act="fat-ac">Tümünü aç</button>') + "</div>" + cariFaturaTable(id, c) + "</div>";
+  if (c.tip === "musteri") h += teklifPanel(t => t.musteriId === id, { musteriId: id }, "Teklifler");
   h += ekPanel("cari", id);
   return h;
 }
@@ -870,6 +1208,7 @@ function vProje(id) {
   const tum = movements(null, id), ayir = musteri => { let run = 0; return tum.filter(r => r.kind === "fatura" ? (r.rec.tur === "kesilen") === musteri : (r.rec.tur === "tahsilat") === musteri).map(r => { run = r2(run + r.borc - r.alacak); return Object.assign({}, r, { bakiye: run }); }); };
   const mR = ayir(true), gR = ayir(false);
   h += '<div class="panel"><div class="panel-head"><h2>Müşteri: faturalar ve tahsilatlar</h2><span class="small muted">Bakiye: müşteriden tahsil edilecek kalan</span></div>' + (mR.length ? ekstreTable(mR, true) : '<div class="empty small">Bu projeye kesilmiş fatura yok.</div>') + "</div>";
+  h += teklifPanel(t => t.projeId === id, { projeId: id, musteriId: p.musteriId }, "Teklifler");
   h += ekPanel("proje", id);
   return h + '<div class="panel"><div class="panel-head"><h2>Giderler: personel faturaları ve ödemeler</h2><span class="small muted">Bakiye: personele ödenecek kalan</span></div>' + (gR.length ? ekstreTable(gR, true) : '<div class="empty small">Bu projeye bağlı gider faturası yok.</div>') + "</div>";
 }
@@ -1235,6 +1574,11 @@ function firmaPanel() {
     '<div class="f"><span>Logo</span><div class="logo-ayar">' + (a.logo_url ? '<img class="logo-onizleme" src="' + esc(a.logo_url) + '" alt="Logo">' : '<span class="small muted">Logo yok; firma unvanı yazı olarak gösterilir.</span>') +
       '<label class="btn" for="a-logo">' + (a.logo_url ? "Değiştir" : "Logo yükle") + '</label>' + (a.logo_url ? '<button type="button" class="btn danger" data-act="logo-sil">Kaldır</button>' : "") + '<input type="file" id="a-logo" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div><span class="small muted">PNG, JPG, WEBP veya GIF · en fazla 1 MB · şeffaf arka planlı yatay logo önerilir</span></div>' +
     '<label class="f">Koyu temada logo<select id="a-logokoyu">' + opt("normal", "Olduğu gibi göster", a.logo_koyu || "normal") + opt("beyaz", "Beyaz göster (siyah / tek renk logolar için)", a.logo_koyu) + opt("ters", "Renkleri ters çevir", a.logo_koyu) + '</select><span class="small muted">Logonun arka planı değişmez; yalnızca koyu temada logonun kendi rengi ayarlanır.</span></label>' +
+    '<label class="f full">Adres <span class="muted">(teklif ve mutabakat çıktılarında)</span><input id="a-adres" value="' + esc(a.firma_adres) + '" maxlength="300" placeholder="Mahalle, cadde, no, ilçe / il"></label>' +
+    '<label class="f">Telefon<input id="a-tel" value="' + esc(a.firma_telefon) + '" maxlength="60" placeholder="0212 000 00 00"></label>' +
+    '<label class="f">E-posta<input id="a-eposta" value="' + esc(a.firma_eposta) + '" maxlength="200" placeholder="iletisim@firma.com"></label>' +
+    '<label class="f">Web adresi<input id="a-web" value="' + esc(a.firma_web) + '" maxlength="120" placeholder="www.firma.com"></label><div></div>' +
+    '<label class="f full">Teklif şartları <span class="muted">(yeni tekliflere varsayılan olarak yazılır)</span><textarea id="a-sartlar" rows="3" maxlength="3000" placeholder="ör. Fiyatlara KDV dahil değildir. Ödeme: fatura tarihinden itibaren 30 gün.">' + esc(a.teklif_sartlar) + '</textarea></label>' +
     '<label class="f">KDV oranları <span class="muted">(virgülle)</span><input id="a-kdv" value="' + esc(String(a.kdv_oranlari || "").split(",").join(", ")) + '" placeholder="20, 10, 1, 0"></label>' +
     '<label class="f">Varsayılan KDV oranı<select id="a-vkdv">' + kdvListe().map(x => opt(x, "%" + x, a.varsayilan_kdv)).join("") + '</select></label>' +
     '<label class="f">Ödeme yöntemleri <span class="muted">(her satıra bir tane)</span><textarea id="a-odeme" rows="4">' + esc(a.odeme_yontemleri) + '</textarea></label>' +
@@ -1251,7 +1595,7 @@ function markaYenile() {
 function ayarUygula(a) { S.ay = a || {}; S.firmaVkn = S.ay.firma_vkn || ""; logoKoyuUygula(); markaYenile(); render(); }
 async function firmaKaydet() {
   try {
-    const j = await api("ayar_kaydet", { body: { firma_ad: v("a-firma"), firma_vkn: v("a-vkn"), uygulama_ad: v("a-uyg"), kdv_oranlari: v("a-kdv"), varsayilan_kdv: v("a-vkdv"), logo_koyu: v("a-logokoyu"), odeme_yontemleri: v("a-odeme"), ag_gun: v("a-gun"), vade_uyari_gun: v("a-vadeuyari") } });
+    const j = await api("ayar_kaydet", { body: { firma_ad: v("a-firma"), firma_vkn: v("a-vkn"), uygulama_ad: v("a-uyg"), kdv_oranlari: v("a-kdv"), varsayilan_kdv: v("a-vkdv"), logo_koyu: v("a-logokoyu"), odeme_yontemleri: v("a-odeme"), ag_gun: v("a-gun"), vade_uyari_gun: v("a-vadeuyari"), firma_adres: v("a-adres"), firma_telefon: v("a-tel"), firma_eposta: v("a-eposta"), firma_web: v("a-web"), teklif_sartlar: v("a-sartlar") } });
     ayarUygula(j.ayarlar); toast("Ayarlar kaydedildi");
   } catch (e) { toast(e.message); }
 }
@@ -1279,7 +1623,8 @@ function render() {
   else if (S.personel) h = vPortal();
   else if (S.detail && S.detail.type === "cari") h = vCari(S.detail.id);
   else if (S.detail && S.detail.type === "proje") h = vProje(S.detail.id);
-  else h = ({ ozet: vOzet, personel: () => vCariList("personel"), musteri: () => vCariList("musteri"), proje: vProjeList, fatura: vFatura, hareket: vHareket, odenecek: vOdenecek, arsiv: vArsiv, rapor: vRapor, agrapor: vAgRapor, ayar: vAyar }[S.view] || vOzet)();
+  else if (S.detail && S.detail.type === "teklif") h = vTeklif();
+  else h = ({ ozet: vOzet, personel: () => vCariList("personel"), musteri: () => vCariList("musteri"), proje: vProjeList, teklif: vTeklifList, fatura: vFatura, hareket: vHareket, odenecek: vOdenecek, arsiv: vArsiv, rapor: vRapor, agrapor: vAgRapor, ayar: vAyar }[S.view] || vOzet)();
   m.innerHTML = firmaBar() + h;
   kartEtiket();
   if (!S.nabizBitti) { S.nabizBitti = true; document.body.classList.add("nabiz"); setTimeout(() => document.body.classList.remove("nabiz"), 2800); }
@@ -2034,7 +2379,12 @@ document.addEventListener("click", e => {
   const vw = e.target.closest("[data-imp-view]"); if (vw) { e.preventDefault(); const r = S.imp[+vw.dataset.impView]; if (r) window.open(URL.createObjectURL(r.file), "_blank"); return; }
   if (e.target.closest("[data-ara-bg]") && !e.target.closest(".ara")) { araKapat(); return; }
   const ai = e.target.closest("[data-ara-i]"); if (ai) { araSec(+ai.dataset.araI); return; }
-  const t = e.target.closest("button,tr[data-open],tr[data-edit],tr[data-user],tr[data-racik],tr[data-fac],tr[data-gitfat],[data-m],a[data-act]"); if (!t) return;
+  const t = e.target.closest("button,tr[data-open],tr[data-edit],tr[data-user],tr[data-racik],tr[data-fac],tr[data-gitfat],tr[data-tk],[data-m],a[data-act]"); if (!t) return;
+  if (t.dataset.tkCikti) { const [tur, id] = t.dataset.tkCikti.split(":"); tkCikti(tur, id); return; }
+  if (t.dataset.tk) { tkAc(t.dataset.tk); return; }
+  if (t.dataset.tkfiltre) { S.tkFiltre = t.dataset.tkfiltre; render(); return; }
+  if (t.dataset.tkKsil) { tkOku(); S.tk.kalemler.splice(+t.dataset.tkKsil, 1); S.tkDegisti = true; render(); return; }
+  if (t.dataset.tkGecer) { tkOku(); const d = new Date((S.tk.tarih || today()) + "T12:00:00"); d.setDate(d.getDate() + +t.dataset.tkGecer); S.tk.gecerlilik = d.toISOString().slice(0, 10); S.tkDegisti = true; render(); return; }
   if (t.dataset.gitfat) { gitFatura(t.dataset.gitfat); return; }
   if (t.dataset.sil) { const [k, id] = t.dataset.sil.split(":"); const rec = S.data[k === "fatura" ? "faturalar" : "hareketler"].find(x => x.id === id); if (rec) { openModal(k, rec); rerenderModal(M => { M.confirmDel = true; }); } return; }
   if (t.dataset.belgeSil) { belgeSil(t.dataset.belgeSil); return; }
@@ -2087,6 +2437,15 @@ document.addEventListener("click", e => {
   else if (a === "edit-cari") openModal("cari", cari(t.dataset.id));
   else if (a === "new-proje") openModal("proje");
   else if (a === "edit-proje") openModal("proje", proje(t.dataset.id));
+  else if (a === "tk-yeni") { let pr = {}; try { pr = JSON.parse(t.dataset.tkPreset || "{}"); } catch (er) {} S.tkElle = false; tkAc("", pr); }
+  else if (a === "tk-kaydet") tkKaydet();
+  else if (a === "tk-kalem") { tkOku(); const son = S.tk.kalemler[S.tk.kalemler.length - 1] || {}; S.tk.kalemler.push({ miktar: "", birim: son.birim || "gün", aciklama: "", fiyat: son.fiyat || "" }); S.tkDegisti = true; render(); const r = document.querySelectorAll(".tk-k[data-i]"); const i = r[r.length - 1] && r[r.length - 1].querySelector("input"); if (i) i.focus(); }
+  else if (a === "tk-kopya") { tkOku(); const k = JSON.parse(JSON.stringify(S.tk)); Object.assign(k, { id: "", no: "", tarih: today(), gecerlilik: "", onay: "", durum: "taslak", hazirlayan: (S.me && S.me.ad) || k.hazirlayan }); S.tk = k; S.tkDegisti = true; S.detail = { type: "teklif", id: "" }; render(); window.scrollTo(0, 0); toast("Kopya oluşturuldu; kaydedince yeni numara alır"); }
+  else if (a === "tk-sil") { S.tkSilOnay = true; render(); }
+  else if (a === "tk-sil-vazgec") { S.tkSilOnay = false; render(); }
+  else if (a === "tk-sil-evet") { const id = S.tk.id; api("teklif_sil", { body: { id } }).then(() => { S.data.teklifler = S.data.teklifler.filter(x => x.id !== id); S.tk = null; S.detail = null; S.view = "teklif"; render(); toast("Teklif silindi"); }).catch(er => toast(er.message)); }
+  else if (a === "tk-mus-elle") { tkOku(); S.tkElle = true; S.tk.musteriAd = S.tk.musteriAd || ""; S.tk.musteriId = ""; render(); const i = document.getElementById("tk-musad"); if (i) i.focus(); }
+  else if (a === "tk-mus-liste") { tkOku(); S.tkElle = false; S.tk.musteriAd = ""; render(); }
   else if (a === "clr-donem") { S.fDonem = ""; render(); }
   else if (a === "csv-fatura") csv("fatura"); else if (a === "csv-hareket") csv("hareket");
   else if (a === "print") window.print();
@@ -2135,6 +2494,7 @@ document.addEventListener("submit", async e => {
   else if (e.target.id === "o-form") odeKaydet();
   else if (e.target.id === "mt-form") mutabakatAc(e.target.dataset.id);
   else if (e.target.id === "pf-form") portalGonder();
+  else if (e.target.id === "tk-form" && S.canWrite) tkKaydet();
   else if (e.target.id === "p-form") paketIndir();
   else if (e.target.id === "pw-form") {
     if (document.getElementById("pw-new2") && v("pw-new") !== v("pw-new2")) { toast("Yeni şifreler aynı değil"); return; }
@@ -2181,6 +2541,8 @@ document.addEventListener("input", e => {
   if (id === "m-tutar" && S.modal && S.modal.kind === "hareket") { if (S.modal.dagManual) updDagSummary(); else updDag(); }
   if (id === "ag-gun") { S.agGun = e.target.value; try { localStorage.setItem("cari-ag-gun", e.target.value); } catch (x) {} clearTimeout(qT); qT = setTimeout(render, 150); }
   if (id === "r-q") { S.rQ = e.target.value; clearTimeout(qT); qT = setTimeout(render, 150); }
+  if (id === "tk-q") { S.tkQ = e.target.value; clearTimeout(qT); qT = setTimeout(render, 150); }
+  if (e.target.closest && e.target.closest("#tk-form")) { tkCanli(); return; }
   if (id === "f-q") { S.fQ = e.target.value; clearTimeout(qT); qT = setTimeout(render, 150); }
   if (id === "h-q") { S.hQ = e.target.value; clearTimeout(qT); qT = setTimeout(render, 150); }
   const row = e.target.closest && e.target.closest("tr[data-row]");
@@ -2188,6 +2550,9 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const id = e.target.id;
+  if (id === "tk-musteri") { tkOku(); const pr = proje(S.tk.projeId); if (pr && pr.musteriId !== S.tk.musteriId) S.tk.projeId = ""; S.tkDegisti = true; render(); return; }
+  if (id === "tk-proje") { tkOku(); const pr = proje(S.tk.projeId); if (pr && !S.tk.musteriId && !S.tkElle) { S.tk.musteriId = pr.musteriId; render(); } return; }
+  if (id === "tk-durum") { tkOku(); if (S.tk.durum === "onaylandi" && !S.tk.onay) { S.tk.onay = today(); render(); } return; }
   const sd = e.target.dataset && e.target.dataset.sel;
   if (sd) {
     if (sd === "per") e.target.checked ? S.selPer.add(e.target.value) : S.selPer.delete(e.target.value);
@@ -2270,6 +2635,7 @@ window.addEventListener("beforeunload", e => { if (S.imp.some(r => r.st !== "ok"
     COLS.forEach(c => S.data[c] = all.data[c] || []);
     S.data.dagitim = all.data.dagitim || [];
     S.data.belgeler = all.data.belgeler || [];
+    S.data.teklifler = all.data.teklifler || [];
     S.loaded = true;
     const h = location.hash.slice(1); if (navItems().some(([k]) => k === h)) S.view = h;
     S.data.notlar = all.data.notlar || [];

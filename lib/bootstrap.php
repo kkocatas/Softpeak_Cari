@@ -175,7 +175,7 @@ function pdf_root(): string {
 }
 
 /* ---------- veritabanı sürümü (sonradan eklenen tablo/sütunlar) ---------- */
-const SCHEMA_VER = 10;
+const SCHEMA_VER = 11;
 /** Sonradan eklenen tabloları mevcut kurulumlarda oluşturur (oturum başına bir kez). */
 function ensure_schema(): void {
     if (($_SESSION['schema'] ?? 0) >= SCHEMA_VER) return;
@@ -223,6 +223,8 @@ function ensure_schema(): void {
     if (!$kol('kullanicilar', 'sifre_degis')) db()->exec('ALTER TABLE kullanicilar ADD COLUMN sifre_degis TINYINT(1) NOT NULL DEFAULT 0 AFTER cari_id');
     // v10: faturadaki hizmet miktarı ve birimi (ör. 23 gün, 160 saat, 1 adet)
     if (!$kol('faturalar', 'miktar')) db()->exec("ALTER TABLE faturalar ADD COLUMN miktar DECIMAL(10,2) NULL AFTER matrah, ADD COLUMN birim VARCHAR(10) NOT NULL DEFAULT '' AFTER miktar");
+    // v11: teklifler
+    db()->exec("CREATE TABLE IF NOT EXISTS teklifler (   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,   no VARCHAR(30) NOT NULL DEFAULT '',   tarih DATE NOT NULL,   gecerlilik DATE NULL,   musteri_id INT UNSIGNED NULL,   musteri_ad VARCHAR(150) NOT NULL DEFAULT '',   proje_id INT UNSIGNED NULL,   baslama DATE NULL,   teslim DATE NULL,   onay DATE NULL,   hazirlayan VARCHAR(100) NOT NULL DEFAULT '',   yetkili VARCHAR(100) NOT NULL DEFAULT '',   is_tanimi TEXT NULL,   kalemler TEXT NOT NULL,   kdv_oran DECIMAL(5,2) NOT NULL DEFAULT 20,   sartlar TEXT NULL,   durum ENUM('taslak','gonderildi','onaylandi','reddedildi') NOT NULL DEFAULT 'taslak',   olusturan INT UNSIGNED NULL,   olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,   guncelleme DATETIME NULL,   KEY ix_musteri (musteri_id),   KEY ix_proje (proje_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci");
     $_SESSION['schema'] = SCHEMA_VER;
     unset($GLOBALS['__ayar_cache']);
 }
@@ -239,6 +241,11 @@ const AYAR_VARSAYILAN = [
     'logo_surum' => '',
     'logo_koyu' => 'normal',
     'vade_uyari_gun' => '7',
+    'firma_adres' => '',
+    'firma_telefon' => '',
+    'firma_eposta' => '',
+    'firma_web' => '',
+    'teklif_sartlar' => '',
 ];
 const LOGO_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 function ayarlar(): array {
