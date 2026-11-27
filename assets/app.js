@@ -594,9 +594,9 @@ async function tkExcel(t) {
   // stiller: 0 normal, 1 başlık, 2 adres(italik gri), 3 etiket kalın, 4 değer, 5 tarih, 6 tablo başlığı, 7 miktar, 8 metin hücre, 9 para, 10 toplam etiketi, 11 toplam para, 12 genel toplam etiketi, 13 genel toplam para, 14 uzun metin(wrap), 15 küçük gri, 16 değer kalın, 17 A/G sayı
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
     '<numFmts count="3"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;₺&quot;"/><numFmt numFmtId="166" formatCode="#,##0.##"/></numFmts>' +
-    '<fonts count="7"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF111111"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font></fonts>' +
-    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F3F6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-    '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border><border><left/><right/><top style="medium"><color rgb="FF111111"/></top><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF111111"/></bottom><diagonal/></border></borders>' +
+    '<fonts count="7"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF3D5F87"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF4A5568"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF555555"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F5F9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF3F9"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF9DB6D3"/></top><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9DB6D3"/></bottom><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="21">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>' +
@@ -708,23 +708,23 @@ async function tkWord(t) {
     logoXml = '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + o.w * E + '" cy="' + o.h * E + '"/><wp:docPr id="1" name="Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + o.w * E + '" cy="' + o.h * E + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
   }
   const antetSol = [par(run(B.firma, { b: true, sz: 24 }), { sp: 20 }), B.adres || B.vkn ? par(run([B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · "), { sz: 16, c: "555555" }), { sp: 20 }) : "", B.iletisim.length ? par(run(B.iletisim.join(" · "), { sz: 16, c: "555555" }), { sp: 0 }) : ""].join("") || par("");
-  const header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ' + W + ">" + tablo([6400, 3800], [satir([hucre(antetSol, 6400, { va: "center" }), hucre(par(logoXml, { jc: "right", sp: 0 }), 3800, { va: "center" })])]) + '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="111111"/></w:pBdr><w:spacing w:after="0"/></w:pPr></w:p></w:hdr>';
+  const header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ' + W + ">" + tablo([6400, 3800], [satir([hucre(antetSol, 6400, { va: "center" }), hucre(par(logoXml, { jc: "right", sp: 0 }), 3800, { va: "center" })])]) + '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="9DB6D3"/></w:pBdr><w:spacing w:after="0"/></w:pPr></w:p></w:hdr>';
   const footer = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + W + "><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>" + run(B.firma + " · Teklif " + t.no + " · Sayfa ", { sz: 16, c: "777777" }) + '<w:fldSimple w:instr="PAGE"><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="777777"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>';
   // gövde
   const bilgi = (sat) => sat.filter(([, v]) => v).map(([l, v]) => par(run(l + ": ", { b: true, sz: 19 }) + run(v, { sz: 19 }), { sp: 40 })).join("") || par("");
-  let body = par(run("TEKLİF FORMU", { b: true, sz: 32 }), { sp: tkKonu(t) ? 40 : 160, bf: 120 });
-  if (tkKonu(t)) body += par(run("Proje: ", { b: true, sz: 24, c: "555555" }) + run(tkKonu(t), { b: true, sz: 24 }), { sp: 160 });
+  let body = par(run("TEKLİF FORMU", { b: true, sz: 30, c: "3D5F87" }), { sp: tkKonu(t) ? 40 : 160, bf: 120 });
+  if (tkKonu(t)) body += par(run("Proje: ", { b: true, sz: 24, c: "555555" }) + run(tkKonu(t), { b: true, sz: 24, c: "3D5F87" }), { sp: 160 });
   body += tablo([5100, 5100], [satir([hucre(bilgi(B.sag), 5100), hucre(bilgi(B.sol), 5100)])]);
   if (t.isTanimi) body += par(run("İş tanımı", { b: true, sz: 21 }), { sp: 60, bf: 200 }) + par(run(t.isTanimi, { sz: 20 }), { sp: 120 });
   const kg = [1300, 1000, 4300, 1800, 1800];
-  const kb = ["Miktar", "Birim", "Açıklama", "Birim fiyatı", "Tutar"].map((l, i) => hucre(par(run(l, { b: true, c: "FFFFFF", sz: 18 }), { jc: i >= 3 ? "right" : i < 2 ? "center" : "left", sp: 0 }), kg[i], { fill: "1F2937", va: "center" }));
+  const kb = ["Miktar", "Birim", "Açıklama", "Birim fiyatı", "Tutar"].map((l, i) => hucre(par(run(l, { b: true, c: "4A5568", sz: 17 }), { jc: i >= 3 ? "right" : i < 2 ? "center" : "left", sp: 0 }), kg[i], { fill: "F2F5F9", va: "center" }));
   const ks = h_.kal.map(k => satir([
     hucre(par(run(tkMiktar(k.miktar), { sz: 19 }), { jc: "center", sp: 0 }), kg[0], { alt: 1 }), hucre(par(run(k.birim, { sz: 19 }), { jc: "center", sp: 0 }), kg[1], { alt: 1 }),
     hucre(par(run(k.aciklama, { sz: 19 }), { sp: 0 }), kg[2], { alt: 1 }), hucre(par(run(tl(k.fiyat), { sz: 19 }), { jc: "right", sp: 0 }), kg[3], { alt: 1 }), hucre(par(run(tl(k.tutar), { sz: 19 }), { jc: "right", sp: 0 }), kg[4], { alt: 1 })]));
   body += par("", { sp: 80, bf: 120 }) + tablo(kg, [satir(kb, true), ...ks]);
   const tp = [["Toplam", tl(h_.ara)], ["KDV %" + num(t.kdvOran), tl(h_.kdv)], ["Genel toplam", tl(h_.genel), 1]];
   if (h_.ag) tp.push(["Toplam A/G", tkMiktar(h_.ag) + " gün"]);
-  body += par("", { sp: 60 }) + tablo([2400, 2000], tp.map(([l, v, g]) => satir([hucre(par(run(l, { b: true, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2400, g ? { fill: "F1F3F6", ust: 1 } : {}), hucre(par(run(v, { b: !!g, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2000, g ? { fill: "F1F3F6", ust: 1 } : {})])), { jc: "right" });
+  body += par("", { sp: 60 }) + tablo([2400, 2000], tp.map(([l, v, g]) => satir([hucre(par(run(l, { b: true, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2400, g ? { fill: "EEF3F9" } : {}), hucre(par(run(v, { b: !!g, sz: g ? 22 : 19 }), { jc: "right", sp: 0 }), 2000, g ? { fill: "EEF3F9" } : {})])), { jc: "right" });
   if (t.sartlar) body += par(run("Şartlar ve notlar", { b: true, sz: 21 }), { sp: 60, bf: 280 }) + par(run(t.sartlar, { sz: 18, c: "333333" }), { sp: 120 });
   body += par("", { sp: 0, bf: 360 }) + tablo([5100, 5100], [satir([hucre(par(run((B.firma || "Firma") + "\nİmza / kaşe", { b: true, sz: 19 }), { sp: 0 }) + par("", { sp: 900 }), 5100), hucre(par(run("Müşteri onayı\nİmza / kaşe / tarih", { b: true, sz: 19 }), { sp: 0 }) + par("", { sp: 900 }), 5100)])]);
   const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W + "><w:body>" + body +
@@ -767,55 +767,57 @@ function tkPdf(t) {
   const kdvDahil = h_.genel;
   w.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>' + esc(tkDosyaAdi(t)) + "</title><style>" +
     "@page{size:A4;margin:0}" +
-    ":root{--ink:#0f172a;--ink2:#334155;--mut:#64748b;--line:#e2e8f0;--soft:#f8fafc;--band:#0f172a;--acc:#2f56d6}" +
+    ":root{--ink:#243041;--ink2:#4a5568;--mut:#8a94a6;--line:#e6eaf0;--soft:#f7f9fc;--acc:#5b7fa8;--acc-soft:#eef3f9;--acc-ink:#3d5f87}" +
     "*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
-    "html{background:#e5e7eb}body{margin:0;font-family:'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;color:var(--ink);font-size:11.5px;line-height:1.5}" +
-    ".sayfa{width:210mm;min-height:297mm;margin:16px auto;background:#fff;box-shadow:0 4px 24px rgba(0,0,0,.12);padding:16mm 15mm 26mm;position:relative}" +
+    "html{background:#eceff3}body{margin:0;font-family:'Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;color:var(--ink);font-size:11.5px;line-height:1.55}" +
+    ".sayfa{width:210mm;min-height:297mm;margin:16px auto;background:#fff;box-shadow:0 6px 30px rgba(36,48,65,.10);padding:0 0 26mm;position:relative;overflow:hidden}" +
+    ".serit{height:5px;background:linear-gradient(90deg,var(--acc),#9db6d3)}.ic{padding:13mm 16mm 0}" +
     /* antet */
-    ".antet{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:14px;border-bottom:1px solid var(--line)}" +
-    ".logo{max-height:58px;max-width:220px;display:block}.logo-yazi{font-size:18px;font-weight:700}" +
-    ".firma{margin-top:10px;color:var(--mut);font-size:10.5px;line-height:1.55}.firma b{color:var(--ink);font-size:12px;display:block;margin-bottom:2px}" +
-    ".baslik{text-align:right}.baslik .t{font-size:30px;font-weight:800;letter-spacing:.12em;color:var(--ink);line-height:1}.baslik .no{margin-top:6px;font-size:12px;color:var(--mut)}.baslik .no b{color:var(--ink)}" +
-    ".meta{margin-top:12px;display:inline-grid;grid-template-columns:auto auto;gap:3px 14px;text-align:left;font-size:11px}.meta span{color:var(--mut)}.meta b{font-weight:600}" +
-    /* müşteri ve konu */
-    ".ust{display:grid;grid-template-columns:1fr 1.35fr;gap:16px;margin-top:18px}" +
-    ".kart{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}.kart .e{font-size:9.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);font-weight:600;margin-bottom:4px}" +
-    ".kart .ad{font-size:14px;font-weight:700}.kart .alt{color:var(--ink2);margin-top:2px}" +
-    ".konu .ad{font-size:16px;line-height:1.3}.konu .is{white-space:pre-wrap;color:var(--ink2);margin-top:6px}" +
-    ".takvim{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.takvim span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:10.5px;color:var(--ink2)}.takvim b{color:var(--ink);font-weight:600}" +
+    ".antet{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}" +
+    ".logo{max-height:56px;max-width:210px;display:block}.logo-yazi{font-size:18px;font-weight:700}" +
+    ".firma{text-align:right;color:var(--mut);font-size:10.5px;line-height:1.6;max-width:62%}.firma b{color:var(--ink);font-size:11.5px;font-weight:600;display:block;margin-bottom:1px}" +
+    ".baslik{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:22px;padding-bottom:12px;border-bottom:1px solid var(--line)}" +
+    ".baslik h1{margin:0;font-size:22px;font-weight:600;letter-spacing:.14em;color:var(--acc-ink)}" +
+    ".meta{display:flex;gap:22px}.meta div{display:flex;flex-direction:column}.meta span{font-size:9.5px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}.meta b{font-size:12px;font-weight:600;color:var(--ink)}" +
+    /* müşteri ve proje */
+    ".ust{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin-top:16px}" +
+    ".kart{border:1px solid var(--line);border-radius:12px;padding:12px 15px;background:#fff}.kart.p{background:var(--acc-soft);border-color:#dde6f1}" +
+    ".e{font-size:9.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut);font-weight:600;margin-bottom:5px}.kart.p .e{color:var(--acc)}" +
+    ".kart .ad{font-size:13.5px;font-weight:600}.kart .alt{color:var(--ink2);margin-top:2px}" +
+    ".kart.p .ad{font-size:16px;color:var(--acc-ink);line-height:1.3}.kart .is{white-space:pre-wrap;color:var(--ink2);margin-top:5px}" +
+    ".takvim{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.takvim span{background:#fff;border:1px solid #dde6f1;border-radius:999px;padding:2px 10px;font-size:10.5px;color:var(--ink2)}.takvim b{color:var(--ink);font-weight:600}" +
     /* kalemler */
-    "table.k{width:100%;border-collapse:separate;border-spacing:0;margin-top:20px}" +
-    "table.k th{background:var(--band);color:#fff;font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:9px 10px;text-align:left}" +
-    "table.k th:first-child{border-radius:8px 0 0 8px}table.k th:last-child{border-radius:0 8px 8px 0}" +
-    "table.k td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}table.k tbody tr:nth-child(even) td{background:var(--soft)}" +
-    ".n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.c{text-align:center}.sira{color:var(--mut);width:28px}.ac{font-weight:500}" +
+    "table.k{width:100%;border-collapse:collapse;margin-top:20px}" +
+    "table.k th{background:var(--soft);color:var(--ink2);font-weight:600;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;padding:9px 10px;text-align:left;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}" +
+    "table.k td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}" +
+    ".n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.c{text-align:center;white-space:nowrap}.sira{color:var(--mut);width:26px}.ac{color:var(--ink)}" +
     /* toplam */
-    ".alt-blok{display:grid;grid-template-columns:1fr 300px;gap:24px;margin-top:16px;align-items:start}" +
-    ".yazi{color:var(--ink2);font-style:italic;padding-top:6px}.yazi b{font-style:normal;color:var(--ink)}" +
-    ".top{border:1px solid var(--line);border-radius:10px;overflow:hidden}.top div{display:flex;justify-content:space-between;padding:7px 14px;font-variant-numeric:tabular-nums}" +
-    ".top .g{background:var(--band);color:#fff;font-size:15px;font-weight:700;padding:11px 14px}.top .ag{color:var(--mut);font-size:10.5px;border-top:1px solid var(--line)}" +
+    ".alt-blok{display:grid;grid-template-columns:1fr 290px;gap:24px;margin-top:14px;align-items:start}" +
+    ".yazi{color:var(--ink2);padding-top:4px;font-size:11px}.yazi b{color:var(--ink);font-weight:600}.yazi i{display:block;margin-top:4px;color:var(--mut)}" +
+    ".top div{display:flex;justify-content:space-between;padding:5px 12px;font-variant-numeric:tabular-nums;color:var(--ink2)}" +
+    ".top .g{margin-top:6px;background:var(--acc-soft);border:1px solid #dde6f1;border-radius:10px;color:var(--acc-ink);font-size:14.5px;font-weight:600;padding:10px 12px}" +
     /* şartlar, imza */
-    ".sart{margin-top:20px}.sart h3{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);margin:0 0 6px}.sart ol{margin:0;padding-left:18px;color:var(--ink2)}.sart li{margin:2px 0}" +
-    ".imza{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:28px;break-inside:avoid}.imza>div{border:1px dashed #cbd5e1;border-radius:10px;padding:10px 14px;min-height:110px}" +
-    ".imza .e{font-size:9.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);font-weight:600}.imza b{display:block;margin-top:3px}.imza small{color:var(--mut)}" +
-    ".ayak{position:absolute;left:15mm;right:15mm;bottom:10mm;border-top:1px solid var(--line);padding-top:7px;display:flex;justify-content:space-between;gap:12px;color:var(--mut);font-size:9.5px}.ayak span:last-child{white-space:nowrap}" +
-    ".yaz{position:fixed;top:14px;right:14px;font:600 13px 'Segoe UI',Arial,sans-serif;padding:10px 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(47,86,214,.35)}" +
+    ".sart{margin-top:22px;padding:12px 15px;background:var(--soft);border-radius:12px}.sart ol{margin:0;padding-left:18px;color:var(--ink2)}.sart li{margin:2px 0}" +
+    ".imza{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:30px;break-inside:avoid}.imza>div{padding-top:8px;border-top:1px solid #cfd8e3;min-height:96px}" +
+    ".imza b{display:block;font-weight:600}.imza small{color:var(--mut)}" +
+    ".ayak{position:absolute;left:16mm;right:16mm;bottom:10mm;border-top:1px solid var(--line);padding-top:7px;display:flex;justify-content:space-between;gap:12px;color:var(--mut);font-size:9.5px}.ayak span:last-child{white-space:nowrap}" +
+    ".yaz{position:fixed;top:14px;right:14px;font:600 13px 'Segoe UI',Arial,sans-serif;padding:10px 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(91,127,168,.35)}" +
     "@media print{html{background:#fff}.yaz{display:none}.sayfa{margin:0;box-shadow:none;width:auto;min-height:auto}.ayak{position:fixed}thead{display:table-header-group}tr{break-inside:avoid}}" +
     "</style></head><body>" +
-    '<button class="yaz" onclick="print()">PDF olarak kaydet / yazdır</button><div class="sayfa">' +
-    '<div class="antet"><div>' + logo + '<div class="firma"><b>' + esc(B.firma) + "</b>" + esc([B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · ")) + (B.iletisim.length ? "<br>" + esc(B.iletisim.join(" · ")) : "") + "</div></div>" +
-    '<div class="baslik"><div class="t">TEKLİF</div><div class="meta">' + meta.map(([l, v]) => "<span>" + esc(l) + "</span><b>" + esc(v) + "</b>").join("") + "</div></div></div>" +
+    '<button class="yaz" onclick="print()">PDF olarak kaydet / yazdır</button><div class="sayfa"><div class="serit"></div><div class="ic">' +
+    '<div class="antet"><div>' + logo + '</div><div class="firma"><b>' + esc(B.firma) + "</b>" + esc([B.adres, B.vkn ? "VKN " + B.vkn : ""].filter(Boolean).join(" · ")) + (B.iletisim.length ? "<br>" + esc(B.iletisim.join(" · ")) : "") + "</div></div>" +
+    '<div class="baslik"><h1>TEKLİF FORMU</h1><div class="meta">' + meta.map(([l, v]) => "<div><span>" + esc(l) + "</span><b>" + esc(v) + "</b></div>").join("") + "</div></div>" +
     '<div class="ust"><div class="kart"><div class="e">Sayın</div><div class="ad">' + esc(tkMusteri(t)) + "</div>" + (t.yetkili ? '<div class="alt">' + esc(t.yetkili) + "</div>" : "") + "</div>" +
-    '<div class="kart konu"><div class="e">' + (konu ? "Proje" : "Konu") + '</div><div class="ad">' + esc(konu || isT.split("\n")[0] || "Fiyat teklifi") + "</div>" + (konu && isT ? '<div class="is">' + esc(isT) + "</div>" : !konu && isT.includes("\n") ? '<div class="is">' + esc(isT.split("\n").slice(1).join("\n")) + "</div>" : "") +
+    '<div class="kart p"><div class="e">' + (konu ? "Proje" : "Konu") + '</div><div class="ad">' + esc(konu || isT.split("\n")[0] || "Fiyat teklifi") + "</div>" + (konu && isT ? '<div class="is">' + esc(isT) + "</div>" : !konu && isT.includes("\n") ? '<div class="is">' + esc(isT.split("\n").slice(1).join("\n")) + "</div>" : "") +
     (takvim.length ? '<div class="takvim">' + takvim.map(([l, v]) => "<span>" + l + " <b>" + fd(v) + "</b></span>").join("") + "</div>" : "") + "</div></div>" +
     '<table class="k"><thead><tr><th class="sira">#</th><th>Açıklama</th><th class="c">Miktar</th><th class="n">Birim fiyatı</th><th class="n">Tutar</th></tr></thead><tbody>' +
     h_.kal.map((k, i) => '<tr><td class="sira">' + (i + 1) + '</td><td class="ac">' + esc(k.aciklama || "—") + '</td><td class="c">' + tkMiktar(k.miktar) + " " + esc(k.birim) + '</td><td class="n">' + tl(k.fiyat) + '</td><td class="n"><b>' + tl(k.tutar) + "</b></td></tr>").join("") + "</tbody></table>" +
-    '<div class="alt-blok"><div class="yazi">' + (h_.ag ? "Toplam <b>" + tkMiktar(h_.ag) + " adam/gün</b>.<br>" : "") + esc(tutarYazi(kdvDahil)) + " <span style=\"font-style:normal\">(KDV dahil)</span></div>" +
+    '<div class="alt-blok"><div class="yazi">' + (h_.ag ? "Toplam iş gücü: <b>" + tkMiktar(h_.ag) + " adam/gün</b>" : "") + "<i>" + esc(tutarYazi(kdvDahil)) + " (KDV dahil)</i></div>" +
     '<div class="top"><div><span>Ara toplam</span><span>' + tl(h_.ara) + "</span></div><div><span>KDV %" + num(t.kdvOran) + "</span><span>" + tl(h_.kdv) + '</span></div><div class="g"><span>Genel toplam</span><span>' + tl(h_.genel) + "</span></div></div></div>" +
-    (sartlar.length ? '<div class="sart"><h3>Şartlar ve notlar</h3><ol>' + sartlar.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol></div>" : "") +
+    (sartlar.length ? '<div class="sart"><div class="e">Şartlar ve notlar</div><ol>' + sartlar.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol></div>" : "") +
     '<div class="imza"><div><div class="e">Teklif veren</div><b>' + esc(B.firma || "") + "</b>" + (t.hazirlayan ? "<small>" + esc(t.hazirlayan) + "</small>" : "") + '</div><div><div class="e">Müşteri onayı</div><b>' + esc(tkMusteri(t)) + "</b><small>" + (t.yetkili ? esc(t.yetkili) + " · " : "") + "İmza / kaşe / tarih</small></div></div>" +
-    '<div class="ayak"><span>' + esc(B.firma) + (B.iletisim.length ? " · " + esc(B.iletisim.join(" · ")) : "") + "</span><span>Teklif " + esc(t.no) + " · " + fd(t.tarih) + "</span></div>" +
-    "</div><script>window.onload=function(){setTimeout(function(){print()},350)}<\/script></body></html>");
+    '<div class="ayak"><span>' + esc(B.firma) + (B.iletisim.length ? " · " + esc(B.iletisim.join(" · ")) : "") + "</span><span>Teklif formu " + esc(t.no) + " · " + fd(t.tarih) + "</span></div>" +
+    "</div></div><script>window.onload=function(){setTimeout(function(){print()},350)}<\/script></body></html>");
   w.document.close();
 }
 
